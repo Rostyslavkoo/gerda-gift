@@ -42,6 +42,8 @@ export const store = reactive({
   memoryIndex: initialMemory(),
   soundOn: readSound(),
   pillowLifted: false,
+  /** індекс спогаду, відкритого в лайтбоксі */
+  lightbox: null as number | null,
   /** лічильник перезапусків: ключ для повного перемонтування сцен */
   run: 0,
 })
@@ -67,6 +69,7 @@ export function setSound(on: boolean): void {
 export function restart(): void {
   store.memoryIndex = 0
   store.pillowLifted = false
+  store.lightbox = null
   store.run++
   store.scene = 'night'
 }

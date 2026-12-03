@@ -58,6 +58,66 @@ async function traceWithMouse(page, pts, stepMs, onHalf) {
 }
 
 const scenarios = {
+  async garland(browser, base) {
+    const dir = 'screenshots/stage5'
+    await mkdir(dir, { recursive: true })
+    const sizes = [
+      ['390x844', MOBILE],
+      ['1440x900', DESKTOP],
+      ['360x640', { ...MOBILE, viewport: { width: 360, height: 640 } }],
+      ['768x1024', { viewport: { width: 768, height: 1024 }, deviceScaleFactor: 1, hasTouch: true }],
+    ]
+    for (const [name, opts] of sizes) {
+      const ctx = await browser.newContext(opts)
+      const page = await ctx.newPage()
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+      await page.goto(`${base}?scene=garland`)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(450)
+      await page.screenshot({ path: `${dir}/garland-drop-${name}.png` })
+      await page.waitForTimeout(1500)
+      await page.screenshot({ path: `${dir}/garland-${name}.png` })
+      const figs = await page.locator('.figure').count()
+      ok(figs === 5, `[${name}] на гірлянді ${figs} фігурок`)
+      // фігурки не виходять за екран і не перекривають кнопку
+      const vw = opts.viewport.width
+      const btn = await page.locator('.actions button').boundingBox()
+      const boxes = await page.locator('.figure').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))
+      const out = boxes.filter((b) => b.left < -2 || b.right > vw + 2 || b.bottom > btn.y + 4)
+      ok(out.length === 0, `[${name}] фігурки в межах екрана й над кнопкою`)
+      // тап → лайтбокс
+      const f = await centerOf(page, '.figure >> nth=1')
+      if (opts.hasTouch) await page.touchscreen.tap(f.x, f.y)
+      else await page.mouse.click(f.x, f.y)
+      await page.waitForTimeout(700)
+      ok(await page.locator('.lightbox').count(), `[${name}] тап відкриває лайтбокс`)
+      const focused = await page.evaluate(() => document.activeElement?.className)
+      ok(focused === 'close', `[${name}] фокус на кнопці закриття`)
+      await page.screenshot({ path: `${dir}/lightbox-${name}.png` })
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(500)
+      ok(!(await page.locator('.lightbox').count()), `[${name}] Esc закриває`)
+      // тап будь-де закриває
+      await page.locator('.figure').first().click({ force: true })
+      await page.waitForTimeout(600)
+      await page.mouse.click(10, opts.viewport.height - 10)
+      await page.waitForTimeout(500)
+      ok(!(await page.locator('.lightbox').count()), `[${name}] тап поза фото закриває`)
+      await page.locator('.figure').first().click({ force: true })
+      await page.waitForTimeout(600)
+      await page.locator('.lightbox .close').click()
+      await page.waitForTimeout(500)
+      ok(!(await page.locator('.lightbox').count()), `[${name}] × закриває`)
+      await page.locator('.actions button').click()
+      await page.waitForTimeout(1000)
+      ok((await sceneText(page)).includes('КУПОН'), `[${name}] кнопка веде на купон`)
+      ok(errors.length === 0, `[${name}] без помилок ${errors.join('; ')}`)
+      await ctx.close()
+    }
+  },
+
   async cut(browser, base) {
     const dir = 'screenshots/stage4'
     await mkdir(dir, { recursive: true })

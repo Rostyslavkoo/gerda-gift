@@ -7,6 +7,7 @@ import LetterScene from './scenes/LetterScene.vue'
 import CutScene from './scenes/CutScene.vue'
 import GarlandScene from './scenes/GarlandScene.vue'
 import CouponScene from './scenes/CouponScene.vue'
+import Lightbox from './components/Lightbox.vue'
 
 // «Купон» і «Фінал» — одна сцена, тож ключ однаковий і вона не перемонтовується.
 const SCENE_MAP: Record<SceneId, { key: string; comp: Component }> = {
@@ -26,4 +27,5 @@ const current = computed(() => SCENE_MAP[store.scene])
   <Transition name="scene">
     <component :is="current.comp" :key="`${current.key}-${store.run}`" />
   </Transition>
+  <Lightbox />
 </template>
