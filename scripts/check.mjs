@@ -17,6 +17,47 @@ async function centerOf(page, selector) {
 const sceneText = (page) => page.locator('section.scene').last().innerText()
 
 const scenarios = {
+  async letter(browser, base) {
+    const dir = 'screenshots/stage3'
+    await mkdir(dir, { recursive: true })
+    const sizes = [['390x844', MOBILE], ['1440x900', DESKTOP], ['360x640', { ...MOBILE, viewport: { width: 360, height: 640 } }]]
+    for (const [name, opts] of sizes) {
+      const ctx = await browser.newContext(opts)
+      const page = await ctx.newPage()
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+      await page.goto(`${base}?scene=letter`)
+      await page.evaluate(() => document.fonts.ready)
+      if (name === '390x844') {
+        // кадри таймлайну
+        for (const t of [250, 450, 450, 600, 500]) {
+          await page.waitForTimeout(t)
+          await page.screenshot({ path: `${dir}/letter-t${Date.now() % 100000}-${name}.png` })
+        }
+      } else await page.waitForTimeout(2700)
+      // тап по картці показує все
+      const card = await centerOf(page, '.card')
+      if (opts.hasTouch) await page.touchscreen.tap(card.x, card.y)
+      else await page.mouse.click(card.x, card.y)
+      await page.waitForTimeout(700)
+      const onCount = await page.locator('.line.on').count()
+      ok(onCount === 10, `[${name}] тап показує всі рядки (${onCount}/10)`)
+      ok(await page.locator('.actions.on').count(), `[${name}] кнопка з'явилась`)
+      const btn = await page.locator('.actions button').boundingBox()
+      const vh = opts.viewport.height
+      ok(btn && btn.y + btn.height <= vh, `[${name}] кнопка на екрані (низ ${Math.round(btn.y + btn.height)} ≤ ${vh})`)
+      const scroll = await page.locator('.card-body').evaluate((el) => [el.scrollHeight, el.clientHeight])
+      log.push(`     [${name}] card-body scrollHeight/clientHeight = ${scroll.join('/')}`)
+      await page.screenshot({ path: `${dir}/letter-full-${name}.png` })
+      await page.locator('.actions button').click()
+      await page.waitForTimeout(1000)
+      ok((await sceneText(page)).includes('Виріж спогад'), `[${name}] кнопка веде у «Виріж спогад»`)
+      ok(errors.length === 0, `[${name}] без помилок ${errors.join('; ')}`)
+      await ctx.close()
+    }
+  },
+
   async night(browser, base) {
     const dir = 'screenshots/stage2'
     await mkdir(dir, { recursive: true })
