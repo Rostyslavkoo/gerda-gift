@@ -21,11 +21,32 @@ async function contourPoints(page, n = 90) {
   return page.evaluate((n) => {
     const path = document.querySelector('.cutter-guide')
     const m = path.getScreenCTM()
+    // аркуш у CSS-перспективі: getScreenCTM її не враховує — рахуємо через 4 кути (гомографія)
+    const cs = [...document.querySelectorAll('.cut-stage .corner')].map((e) => {
+      const r = e.getBoundingClientRect()
+      return { x: r.left, y: r.top }
+    })
+    let project = (p) => new DOMPoint(p.x, p.y).matrixTransform(m)
+    if (cs.length === 4) {
+      const [p0, p1, p2, p3] = cs
+      const dx1 = p1.x - p2.x, dx2 = p3.x - p2.x, dx3 = p0.x - p1.x + p2.x - p3.x
+      const dy1 = p1.y - p2.y, dy2 = p3.y - p2.y, dy3 = p0.y - p1.y + p2.y - p3.y
+      const det = dx1 * dy2 - dx2 * dy1 || 1e-9
+      const g = (dx3 * dy2 - dx2 * dy3) / det
+      const h = (dx1 * dy3 - dx3 * dy1) / det
+      const a = p1.x - p0.x + g * p1.x, b = p3.x - p0.x + h * p3.x
+      const d = p1.y - p0.y + g * p1.y, e = p3.y - p0.y + h * p3.y
+      project = (p) => {
+        const u = p.x / 300, v = p.y / 300
+        const w = g * u + h * v + 1
+        return { x: (a * u + b * v + p0.x) / w, y: (d * u + e * v + p0.y) / w }
+      }
+    }
     const L = path.getTotalLength()
     const out = []
     for (let i = 0; i <= n; i++) {
       const p = path.getPointAtLength((L * i) / n)
-      const s = new DOMPoint(p.x, p.y).matrixTransform(m)
+      const s = project(p)
       // невеликий «тремор» руки: ±4px
       out.push({ x: s.x + Math.sin(i * 1.7) * 4, y: s.y + Math.cos(i * 1.3) * 4 })
     }

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { can3D, withTimeout } from '../lib/webgl'
-import type { Garland3D } from '../lib/three/garland3d'
 import { content } from '../content'
 import { store, go } from '../store'
 import { resolvePhoto } from '../lib/placeholder'
 import { SHAPES } from '../lib/shapes'
 import { mulberry32, range } from '../lib/rng'
+import { can3D, withTimeout } from '../lib/webgl'
+import type { Garland3D } from '../lib/three/garland3d'
 import PaperButton from '../components/PaperButton.vue'
 import ShapePhoto from '../components/ShapePhoto.vue'
 
@@ -14,6 +14,8 @@ const G = content.garland
 const memories = content.memories
 const n = memories.length
 const ALLOW = 14 // припуск паперу навколо фото (одиниці viewBox 300)
+// різна довжина ниток (частка розміру фігурки): висять «вразбрід», як справжня гірлянда
+const DROP = [0.04, 0.22, 0.08, 0.26, 0.12, 0.18]
 
 const areaEl = ref<HTMLElement | null>(null)
 const W = ref(0)
@@ -44,42 +46,56 @@ interface Item {
   x: number
   y: number
   pin: number
+  drop: number
   size: number
 }
 interface Row {
   d: string
-  top: number
+  y0: number
+  cy: number
+  items: Item[]
 }
 
-/** Розкладка: ≤3 у рядку до 600px, ≤5 ширше; нитка — квадратична крива з провисом 0.35·size. */
+/**
+ * Розкладка: до 3 у рядку на вузьких екранах (<900px), до 5 ширше.
+ * Фігурки більші, ніж у ТЗ (до 230px), і висять на нитках різної довжини.
+ */
 const layout = computed<{ rows: Row[]; items: Item[]; size: number }>(() => {
   const w = W.value
   const h = H.value
   if (!w || !h) return { rows: [], items: [], size: 0 }
-  const maxPerRow = window.innerWidth <= 600 ? 3 : 5
+  const maxPerRow = w < 900 ? 3 : 5
   const rowsN = Math.ceil(n / maxPerRow)
   const perRow = Math.ceil(n / rowsN)
   const rowH = h / rowsN
-  const size = Math.min((w / perRow) * 0.8, 150, rowH * 0.62)
-  const sag = 0.35 * size
+  const size = Math.min((w / perRow) * (w <= 600 ? 0.95 : 0.8), 230, rowH * 0.62)
+  const sag = 0.3 * size
+  const maxDrop = Math.max(...DROP)
+  // висота одного рядка з фігурками (провис + прищіпка + найдовша нитка + фігурка);
+  // увесь блок рядків центруємо по висоті області
+  const contentH = 2 * sag + size * (1.25 + maxDrop)
+  const pitch = rowsN > 1 ? Math.min(rowH, contentH + size * 0.35) : contentH
+  const offset = Math.max(0, (h - (pitch * (rowsN - 1) + contentH)) / 2)
   const rows: Row[] = []
   const items: Item[] = []
-  // блок рядків центруємо по вертикалі: висота рядка = провис + прищіпка + фігурка + відступ
-  const pitch = Math.min(rowH, sag + size * 1.35)
-  const offset = Math.max(0, (h - pitch * rowsN) / 2)
   let k0 = 0
   for (let r = 0; r < rowsN; r++) {
     const count = Math.min(perRow, n - k0)
     const top = offset + r * pitch
     const y0 = top + 4
     const cy = top + 2 * sag
-    rows.push({ d: `M-10 ${y0} Q${w / 2} ${cy} ${w + 10} ${y0}`, top })
+    const rowItems: Item[] = []
     for (let k = 0; k < count; k++) {
+      const i = k0 + k
       const x = (w * (k + 1)) / (count + 1)
       const t = (x + 10) / (w + 20)
       const y = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t ** 2 * y0
-      items.push({ i: k0 + k, x, y, pin: size * 0.1, size })
+      const drop = DROP[i % DROP.length]!
+      const it = { i, x, y, pin: size * 0.1 + drop * size, drop, size }
+      rowItems.push(it)
+      items.push(it)
     }
+    rows.push({ d: `M-10 ${y0} Q${w / 2} ${cy} ${w + 10} ${y0}`, y0, cy, items: rowItems })
     k0 += count
   }
   return { rows, items, size }
@@ -97,14 +113,30 @@ function boxStyle(it: Item): Record<string, string> {
   }
 }
 
-// ── 3D (three.js окремим чанком; HTML-фігурки лишаються кнопками для тапу й фокуса) ──
+function open(i: number): void {
+  store.lightbox = i
+}
+
+// ── 3D (three.js окремим чанком): канвас сам ловить тапи/наведення/обертання;
+//    HTML-кнопки лишаються для клавіатури й скрінрідера ──
 const glEl = ref<HTMLCanvasElement | null>(null)
 const is3d = ref(false)
 let g3d: Garland3D | null = null
 let alive = true
 const sync = (): void => {
-  if (!g3d) return
-  g3d.setLayout(W.value, H.value, layout.value.items.map((it, order) => ({ ...it, order })))
+  const l = layout.value
+  if (!g3d || !l.size) return
+  let order = 0
+  g3d.setLayout({
+    w: W.value,
+    h: H.value,
+    size: l.size,
+    rows: l.rows.map((r) => ({
+      y0: r.y0,
+      cy: r.cy,
+      items: r.items.map((it) => ({ i: it.i, x: it.x, drop: it.drop, order: order++ })),
+    })),
+  })
 }
 const drop3d = (): void => {
   g3d?.destroy()
@@ -116,11 +148,12 @@ onMounted(async () => {
   try {
     const { mountGarland3D } = await withTimeout(import('../lib/three/garland3d'), 8000)
     if (!alive || !glEl.value) return
-    g3d = await mountGarland3D(
-      glEl.value,
-      memories.map((m, i) => ({ shape: m.shape, focus: m.focus, sway: sway[i]! })),
-      drop3d,
-    )
+    g3d = await mountGarland3D({
+      canvas: glEl.value,
+      memories: memories.map((m, i) => ({ shape: m.shape, focus: m.focus, date: m.date, sway: sway[i]! })),
+      onOpen: open,
+      onContextLost: drop3d,
+    })
     if (!alive) return drop3d()
     photos.value.forEach((src, i) => g3d?.setPhoto(i, src))
     sync()
@@ -136,36 +169,6 @@ onBeforeUnmount(() => {
 })
 watch(layout, sync)
 watch(photos, (list) => list.forEach((src, i) => g3d?.setPhoto(i, src)), { deep: true })
-
-// крутити фігурку пальцем; якщо крутили — не відкривати лайтбокс
-let drag: { id: number; x: number; moved: number } | null = null
-function onDown(e: PointerEvent): void {
-  if (!is3d.value || !e.isPrimary) return
-  drag = { id: e.pointerId, x: e.clientX, moved: 0 }
-}
-function onMove(e: PointerEvent, i: number): void {
-  if (!drag || drag.id !== e.pointerId) return
-  const dx = e.clientX - drag.x
-  drag.x = e.clientX
-  drag.moved += Math.abs(dx)
-  if (drag.moved > 6) {
-    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
-    g3d?.spin(i, dx * 0.35)
-  }
-}
-let suppressClick = false
-function onUp(): void {
-  suppressClick = !!drag && drag.moved > 10
-  drag = null
-}
-
-function open(i: number): void {
-  if (suppressClick) {
-    suppressClick = false
-    return
-  }
-  store.lightbox = i
-}
 </script>
 
 <template>
@@ -192,7 +195,7 @@ function open(i: number): void {
       >
         <div class="sway" :style="{ animationDuration: `${sway[it.i]!.dur}s`, animationDelay: `${sway[it.i]!.delay}s` }">
           <span class="string" :style="{ height: `${it.pin + it.size * 0.03}px` }" />
-          <svg class="pin" viewBox="0 0 10 24" :style="{ height: `${Math.max(16, it.size * 0.16)}px`, top: `${it.pin * 0.2}px` }" aria-hidden="true">
+          <svg class="pin" viewBox="0 0 10 24" :style="{ height: `${Math.max(16, it.size * 0.16)}px`, top: `${it.pin - Math.max(16, it.size * 0.16) * 0.8}px` }" aria-hidden="true">
             <rect x="1" y="0" width="8" height="24" rx="1.6" fill="var(--kraft)" stroke="var(--kraft-deep)" stroke-width=".8" />
             <line x1="5" y1="1.5" x2="5" y2="22.5" stroke="var(--kraft-deep)" stroke-width=".9" />
             <rect x="0.4" y="9" width="9.2" height="3" rx="1" fill="#9aa1a8" />
@@ -203,10 +206,8 @@ function open(i: number): void {
             :style="boxStyle(it)"
             :aria-label="memories[it.i]!.caption"
             @click="open(it.i)"
-            @pointerdown="onDown"
-            @pointermove="onMove($event, it.i)"
-            @pointerup="onUp"
-            @pointercancel="onUp"
+            @focus="g3d?.focus(it.i)"
+            @blur="g3d?.focus(null)"
           >
             <ShapePhoto :shape="memories[it.i]!.shape" :src="photos[it.i] ?? ''" :focus="memories[it.i]!.focus" shadow />
           </button>
@@ -268,17 +269,21 @@ function open(i: number): void {
   opacity: 0;
   transition: opacity 0.5s ease;
 }
+/* у 3D усе малює канвас і сам ловить тапи; HTML — невидимі кнопки для клавіатури */
 .is3d .gl {
+  z-index: 3;
   opacity: 1;
+  pointer-events: auto;
+  touch-action: none;
 }
-/* у 3D видно картки з канваса; HTML лишається невидимими кнопками */
+.is3d .threads,
 .is3d .string,
 .is3d .pin,
 .is3d .figure > * {
   opacity: 0;
 }
-.is3d .figure {
-  touch-action: none;
+.is3d .hang {
+  pointer-events: none;
 }
 .is3d .figure:hover,
 .is3d .figure:active {

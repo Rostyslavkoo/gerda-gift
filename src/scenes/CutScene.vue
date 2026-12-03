@@ -85,6 +85,47 @@ function goNext(): void {
 }
 
 const sheetClip = computed(() => handcutClip(1400 + index.value, 1.2))
+const padClips = [handcutClip(1451, 1.4), handcutClip(1452, 1.4)]
+
+// ── аркуш лежить на столі в перспективі; після вирізання підводиться до глядача ──
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+let tiltEl: HTMLElement | null = null
+function setTilt(el: unknown): void {
+  if (el) tiltEl = el as HTMLElement
+}
+let pressing = false
+const onPress = (): void => {
+  pressing = true
+}
+const onRelease = (): void => {
+  pressing = false
+}
+let rx = reduce ? 0 : 22
+let ry = 0
+let tiltRaf = 0
+let held = { x: 0, y: 0 }
+const tiltTick = (t: number): void => {
+  const flat = step.value !== 'cutting'
+  // поки палець ріже — аркуш не рухається під ним
+  if (!pressing) held = { x: Math.sin(t / 5200) * 3.2, y: Math.sin(t / 3900) * 1.6 }
+  const tx = (flat ? 4 : 20) + held.y
+  const ty = held.x * (flat ? 0.6 : 1)
+  rx += (tx - rx) * 0.06
+  ry += (ty - ry) * 0.06
+  if (tiltEl) tiltEl.style.transform = `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(0.96)`
+  tiltRaf = requestAnimationFrame(tiltTick)
+}
+onMounted(() => {
+  if (reduce) return
+  tiltRaf = requestAnimationFrame(tiltTick)
+  window.addEventListener('pointerup', onRelease)
+  window.addEventListener('pointercancel', onRelease)
+})
+onBeforeUnmount(() => {
+  cancelAnimationFrame(tiltRaf)
+  window.removeEventListener('pointerup', onRelease)
+  window.removeEventListener('pointercancel', onRelease)
+})
 const scraps = [
   { cls: 's1', clip: handcutClip(1501, 3), color: 'var(--paper)' },
   { cls: 's2', clip: handcutClip(1502, 3), color: 'var(--red)' },
@@ -116,9 +157,15 @@ const scraps = [
     <div class="sheet-area">
       <Transition name="sheet">
         <div :key="index" class="sheet-wrap">
+          <div :ref="setTilt" class="sheet-tilt">
+          <!-- стос аркушів під верхнім: видно товщину блокнота -->
+          <div class="pad" aria-hidden="true">
+            <div v-for="(c, i) in padClips" :key="i" class="pad-sheet" :class="`p${i}`" :style="{ clipPath: c }" />
+          </div>
           <!-- фон аркуша окремим шаром: filter/clip-path на предках 3D-перевороту ламають його в Safari -->
           <div class="sheet-shadow" aria-hidden="true">
             <div class="sheet-bg paper grain" :style="{ clipPath: sheetClip }" />
+            <div class="sheet-light" :style="{ clipPath: sheetClip }" />
           </div>
           <div class="sheet">
             <div
@@ -128,6 +175,7 @@ const scraps = [
               :aria-label="hint"
               @keydown="onStageKey"
               @focus="showAuto = true"
+              @pointerdown="onPress"
             >
               <CutStage
                 :ref="setStage"
@@ -172,6 +220,7 @@ const scraps = [
                 {{ C.auto }}
               </PaperButton>
             </div>
+          </div>
           </div>
         </div>
       </Transition>
@@ -236,6 +285,36 @@ const scraps = [
   position: relative;
   width: 100%;
   transform: rotate(-1deg);
+}
+.sheet-tilt {
+  position: relative;
+  transform-origin: 50% 62%;
+  transform: perspective(1000px) rotateX(20deg) scale(0.96);
+}
+.pad {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 6px 8px rgba(60, 35, 15, 0.3));
+}
+.pad-sheet {
+  position: absolute;
+  inset: 0;
+  background: #e9dcc2;
+}
+.pad-sheet.p0 {
+  transform: translate(3px, 6px) rotate(0.9deg);
+  background: #eadfc8;
+}
+.pad-sheet.p1 {
+  transform: translate(-2px, 11px) rotate(-0.7deg);
+  background: #dccdb0;
+}
+.sheet-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* світло від лампи зверху ліворуч: аркуш читається як площина в просторі */
+  background: linear-gradient(165deg, rgba(255, 252, 240, 0.32) 0%, rgba(255, 252, 240, 0) 38%, rgba(60, 35, 15, 0) 62%, rgba(60, 35, 15, 0.1) 100%);
 }
 .sheet-shadow {
   position: absolute;
@@ -365,6 +444,9 @@ const scraps = [
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sheet-tilt {
+    transform: none;
+  }
   .sheet-enter-from,
   .sheet-leave-to {
     transform: rotate(-1deg);

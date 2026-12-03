@@ -2,6 +2,7 @@
 // Сцена різання: 1) «дірка», 2) шматок-картка з двома гранями, 3) оверлей різання.
 import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { can3D, withTimeout } from '../lib/webgl'
+import { screenToUnit, type P2 } from '../lib/homography'
 import type { Cut3D } from '../lib/three/cut3d'
 import type { Memory, ShapeId } from '../content'
 import { SHAPES } from '../lib/shapes'
@@ -73,6 +74,22 @@ watch(
   },
 )
 
+// аркуш може лежати в перспективі (CSS 3D): палець → координати паперу через гомографію за 4 кутами
+const corners = ref<HTMLElement[]>([])
+function toLocal(cx: number, cy: number): P2 {
+  const c = corners.value.map((el) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.left, y: r.top }
+  })
+  if (c.length !== 4) {
+    const r = overlay.value?.getBoundingClientRect()
+    if (!r) return { x: 0, y: 0 }
+    return { x: ((cx - r.left) / r.width) * 300, y: ((cy - r.top) / r.height) * 300 }
+  }
+  const u = screenToUnit([c[0]!, c[1]!, c[2]!, c[3]!])(cx, cy)
+  return { x: u.x * 300, y: u.y * 300 }
+}
+
 let cutter: Cutter | null = null
 const timers: number[] = []
 const later = (ms: number, fn: () => void): void => {
@@ -90,6 +107,8 @@ onMounted(() => {
     threshold: 0.9,
     debug: props.debug,
     shavingsParent: stageEl.value ?? undefined,
+    toLocal,
+    onProgress: (p) => stageEl.value?.style.setProperty('--p', p.toFixed(3)),
     onSnip: (pt) => {
       sound.snip()
       emit('snip', pt)
@@ -128,6 +147,7 @@ defineExpose({
 <template>
   <div ref="stageEl" class="cut-stage" :class="[`is-${state}`, { 'fly-away': flyAway, is3d, 'gl-done': glDone }]">
     <canvas ref="glEl" class="gl" aria-hidden="true" />
+    <span v-for="k in 4" :key="k" ref="corners" class="corner" :class="`c${k}`" aria-hidden="true" />
     <!-- 1. дірка -->
     <svg class="layer hole" viewBox="0 0 300 300" aria-hidden="true">
       <defs>
@@ -186,6 +206,28 @@ defineExpose({
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+.corner {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.c1 { left: 0; top: 0; }
+.c2 { left: 100%; top: 0; }
+.c3 { left: 100%; top: 100%; }
+.c4 { left: 0; top: 100%; }
+
+/* поки ріжемо — шматок потроху відходить від аркуша: прорізи стають щілинами з тінню */
+.is-idle .piece {
+  transform: translateY(calc(var(--p, 0) * -2.5%)) scale(calc(1 + var(--p, 0) * 0.012));
+  transition: transform 160ms ease-out;
+}
+.is-idle .hole {
+  opacity: calc(var(--p, 0) * 1.2);
+}
+.is-idle .lift-shadow {
+  opacity: calc(var(--p, 0) * 0.85);
 }
 .gl {
   position: absolute;

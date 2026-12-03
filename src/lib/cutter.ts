@@ -10,6 +10,8 @@ export interface CutterOptions {
   debug?: boolean
   /** куди класти HTML-стружку (за замовчуванням — батьківський елемент svg) */
   shavingsParent?: HTMLElement
+  /** перерахунок екранних координат у viewBox (напр. для аркуша, нахиленого в 3D); за замовчуванням — за прямокутником svg */
+  toLocal?: (clientX: number, clientY: number) => { x: number; y: number }
   onProgress?: (p: number) => void
   onSnip?: (pt: { x: number; y: number }) => void // кожні ~5 нових точок: звук + стружка
   onDone: () => void
@@ -57,8 +59,8 @@ const lerpAngle = (a: number, b: number, k: number): number => {
 }
 
 /** Ножиці: вістря в (0,0), дивляться вздовж +x, гвинт у (−30,0). */
-function buildScissors(parent: SVGGElement, filterId: string): { a: SVGGElement; b: SVGGElement } {
-  const root = el('g', { filter: `url(#${filterId})` }, parent)
+function buildScissors(parent: SVGGElement, id: string): { a: SVGGElement; b: SVGGElement } {
+  const root = el('g', { id }, parent)
   const blade = (sign: 1 | -1): string =>
     `M-33 ${1.2 * sign} C-22 ${-5 * sign} -10 ${-4 * sign} 0 ${-0.4 * sign} L-0.6 ${0.8 * sign} C-12 ${0.6 * sign} -22 ${1.6 * sign} -33 ${3.4 * sign} Z`
   const handle = (sign: 1 | -1): string =>
@@ -91,8 +93,11 @@ export function createCutter(o: CutterOptions): Cutter {
   // ── елементи ───────────────────────────────────────
   const root = el('g', { class: 'cutter' }, svg)
   const defs = el('defs', {}, root)
+  // тінь ножиць — розмитий силует окремим шаром: зсув показує, наскільки вони над папером
   const filter = el('filter', { id: `${uid}-sh`, x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs)
-  el('feDropShadow', { dx: 2, dy: 4, stdDeviation: 2.2, 'flood-color': '#2a1d14', 'flood-opacity': 0.35 }, filter)
+  el('feFlood', { 'flood-color': '#2a1d14', 'flood-opacity': 0.42, result: 'c' }, filter)
+  el('feComposite', { in: 'c', in2: 'SourceAlpha', operator: 'in', result: 's' }, filter)
+  el('feGaussianBlur', { in: 's', stdDeviation: 2.2 }, filter)
 
   const guide = el(
     'path',
@@ -126,7 +131,7 @@ export function createCutter(o: CutterOptions): Cutter {
     segs.push(
       el(
         'line',
-        { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: 'var(--ink)', 'stroke-width': 2.4, 'stroke-linecap': 'round', opacity: 0 },
+        { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#2a1d14', 'stroke-width': 2.6, 'stroke-linecap': 'round', opacity: 0 },
         segGroup,
       ),
     )
@@ -142,8 +147,11 @@ export function createCutter(o: CutterOptions): Cutter {
   el('circle', { r: 9, fill: 'var(--gold)', opacity: 0.5, class: 'cutter-pulse' }, startMarker)
   el('circle', { r: 4.2, fill: 'var(--red)' }, startMarker)
 
+  const shadowUse = el('use', { class: 'cutter-scissors', href: `#${uid}-sc`, filter: `url(#${uid}-sh)` }, root)
   const scissorsRoot = el('g', { class: 'cutter-scissors' }, root)
-  const { a: bladeA, b: bladeB } = buildScissors(scissorsRoot, `${uid}-sh`)
+  const { a: bladeA, b: bladeB } = buildScissors(scissorsRoot, `${uid}-sc`)
+  // «висота» ножиць над папером: 1 — висять, 0 — притиснуті (ріжуть)
+  let lift = 1
 
   // ── стан ножиць ────────────────────────────────────
   const p1 = pts[1 % N]!
@@ -160,12 +168,21 @@ export function createCutter(o: CutterOptions): Cutter {
   const timers: number[] = []
 
   const placeScissors = (): void => {
-    scissorsRoot.setAttribute('transform', `translate(${sx.toFixed(2)} ${sy.toFixed(2)}) rotate(${angle.toFixed(2)})`)
+    const k = 1 + 0.07 * lift
+    scissorsRoot.setAttribute('transform', `translate(${sx.toFixed(2)} ${sy.toFixed(2)}) rotate(${angle.toFixed(2)}) scale(${k.toFixed(3)})`)
+    const ox = 1.5 + 7 * lift
+    const oy = 2.5 + 11 * lift
+    shadowUse.setAttribute('transform', `translate(${(sx + ox).toFixed(2)} ${(sy + oy).toFixed(2)}) rotate(${angle.toFixed(2)})`)
   }
   placeScissors()
 
   // клацання лез у rAF
   const tick = (t: number): void => {
+    const target = cutting || autoRunning ? 0 : 1
+    if (Math.abs(lift - target) > 0.01) {
+      lift += (target - lift) * 0.22
+      placeScissors()
+    }
     const active = (cutting || autoRunning) && t - lastMoveAt < 140
     const open = active ? 5 + 5 * Math.sin(t / 45) : 4
     bladeA.setAttribute('transform', `rotate(${(-open).toFixed(2)} -30 0)`)
@@ -192,10 +209,18 @@ export function createCutter(o: CutterOptions): Cutter {
   const spawnShavings = (p: Pt): void => {
     if (!shavingsParent) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const svgRect = svg.getBoundingClientRect()
-    const parentRect = shavingsParent.getBoundingClientRect()
-    const px = svgRect.left - parentRect.left + ((p.x - vb.x) / vb.width) * svgRect.width
-    const py = svgRect.top - parentRect.top + ((p.y - vb.y) / vb.height) * svgRect.height
+    let px: number
+    let py: number
+    if (shavingsParent === svg.parentElement) {
+      // у власних (можливо, нахилених у 3D) координатах батька: svg займає його повністю
+      px = ((p.x - vb.x) / vb.width) * svg.clientWidth
+      py = ((p.y - vb.y) / vb.height) * svg.clientHeight
+    } else {
+      const svgRect = svg.getBoundingClientRect()
+      const parentRect = shavingsParent.getBoundingClientRect()
+      px = svgRect.left - parentRect.left + ((p.x - vb.x) / vb.width) * svgRect.width
+      py = svgRect.top - parentRect.top + ((p.y - vb.y) / vb.height) * svgRect.height
+    }
     const count = 2 + Math.floor(Math.random() * 2)
     for (let i = 0; i < count; i++) {
       const s = document.createElement('span')
@@ -278,6 +303,7 @@ export function createCutter(o: CutterOptions): Cutter {
 
   // ── події ──────────────────────────────────────────
   const toVB = (e: PointerEvent): Pt => {
+    if (o.toLocal) return o.toLocal(e.clientX, e.clientY)
     const r = svg.getBoundingClientRect()
     return {
       x: vb.x + ((e.clientX - r.left) / r.width) * vb.width,

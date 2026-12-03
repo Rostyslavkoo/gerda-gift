@@ -18,7 +18,6 @@ interface Flake {
   phase: number
   spinX: number
   spinY: number
-  spinZ: number
 }
 interface Piece {
   mesh: THREE.Mesh
@@ -108,7 +107,6 @@ export function mountOverlay(canvas: HTMLCanvasElement): Overlay3D {
       phase: range(rng, 0, Math.PI * 2),
       spinX: range(rng, 0.4, 1.1),
       spinY: range(rng, 0.3, 0.9) * (rng() < 0.5 ? -1 : 1),
-      spinZ: range(rng, -0.4, 0.4),
     }
     flakes.push(f)
     snow.add(mesh)
@@ -173,10 +171,11 @@ export function mountOverlay(canvas: HTMLCanvasElement): Overlay3D {
         f.x0 = (Math.random() - 0.5) * W
       }
       m.position.x = f.x0 + Math.sin(s * f.swayFreq + f.phase) * f.swayAmp
-      // паперове кружляння: перекидається, а не просто крутиться
-      m.rotation.x = Math.sin(s * f.spinX + f.phase) * 0.7
-      m.rotation.y += f.spinY * dt
-      m.rotation.z = Math.sin(s * 0.7 + f.phase) * 0.44 + f.spinZ
+      // паперове кружляння: хитається й крутиться в площині, але ніколи не стає ребром
+      // (cos 0.5 · cos 0.75 ≈ 0.64 — завжди видно щонайменше ~⅔ сніжинки)
+      m.rotation.x = Math.sin(s * f.spinX + f.phase) * 0.5
+      m.rotation.y = Math.sin(s * Math.abs(f.spinY) + f.phase * 1.7) * 0.75
+      m.rotation.z += f.spinY * 0.6 * dt + Math.sin(s * 0.7 + f.phase) * 0.004
     }
 
     for (let i = pieces.length - 1; i >= 0; i--) {
