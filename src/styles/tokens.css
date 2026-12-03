@@ -1,0 +1,69 @@
+:root {
+  /* палітра (5.1) */
+  --wall: #2c3760;
+  --wall-deep: #1e2647;
+  --sky-top: #0d1430;
+  --sky-bottom: #2a3d70;
+  --paper: #f8f1e4;
+  --paper-2: #efe3cc;
+  --kraft: #c69c6d;
+  --kraft-deep: #a87d50;
+  --red: #c8372d;
+  --red-deep: #96241d;
+  --gold: #f3c55e;
+  --window-light: #ffd27a;
+  --ink: #3b2b25;
+  --stamp: #ff8f2e;
+
+  /* шрифти (5.2) */
+  --font-hand: 'Caveat', cursive;
+  --font-title: 'Amatic SC', 'Caveat', cursive;
+  --font-stamp: ui-monospace, 'Courier New', monospace;
+
+  --fs-s: 18px;
+  --fs-m: 22px;
+  --fs-l: 28px;
+  --fs-xl: 34px;
+  --fs-title: clamp(40px, 11vw, 56px);
+
+  /* рух (5.4) */
+  --ease-in-paper: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-bounce: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --t-scene: 700ms;
+  --scene-shift: 12px;
+
+  /* шари (5.5) */
+  --z-bg: 0;
+  --z-content: 10;
+  --z-snow: 20;
+  --z-sound: 40;
+  --z-lightbox: 50;
+
+  /* глибина паперу (5.3) */
+  --paper-shadow: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.08)) drop-shadow(0 6px 10px rgba(30, 20, 10, 0.25));
+
+  /* safe-area */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+
+  /* зерно — встановлюється з paper.ts */
+  --grain: none;
+}
+
+@media (min-width: 900px) {
+  :root {
+    --fs-s: 20px;
+    --fs-m: 24px;
+    --fs-l: 31px;
+    --fs-xl: 37px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-scene: 200ms;
+    --scene-shift: 0px;
+  }
+}

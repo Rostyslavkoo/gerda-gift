@@ -1,0 +1,45 @@
+/* Фони сцен */
+.bg-wall {
+  background-color: var(--wall);
+}
+.bg-kraft {
+  background-color: var(--kraft);
+}
+
+/* Зерно: ::after з multiply. Тільки на папері й фонах, ніколи поверх фото. */
+.grain {
+  position: relative;
+  isolation: isolate;
+}
+.grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image: var(--grain);
+  background-size: 256px 256px;
+  mix-blend-mode: multiply;
+  opacity: var(--grain-opacity, 0.42);
+  border-radius: inherit;
+}
+/* темний фон: зерно м'якше */
+.bg-wall.grain::after {
+  --grain-opacity: 0.5;
+}
+
+/* Аркуш паперу */
+.paper {
+  background-color: var(--paper);
+  color: var(--ink);
+}
+
+/* Різані краї: clip-path рахується в handcutClip() і передається через --clip */
+.handcut {
+  clip-path: var(--clip);
+}
+
+/* Тінь шару паперу: на обгортці, бо clip-path ріже box-shadow */
+.paper-depth {
+  filter: var(--paper-shadow);
+}
