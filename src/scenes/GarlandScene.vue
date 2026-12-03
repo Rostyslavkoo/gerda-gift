@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { can3D, withTimeout } from '../lib/webgl'
+import type { Garland3D } from '../lib/three/garland3d'
 import { content } from '../content'
 import { store, go } from '../store'
 import { resolvePhoto } from '../lib/placeholder'
@@ -95,7 +97,73 @@ function boxStyle(it: Item): Record<string, string> {
   }
 }
 
+// ── 3D (three.js окремим чанком; HTML-фігурки лишаються кнопками для тапу й фокуса) ──
+const glEl = ref<HTMLCanvasElement | null>(null)
+const is3d = ref(false)
+let g3d: Garland3D | null = null
+let alive = true
+const sync = (): void => {
+  if (!g3d) return
+  g3d.setLayout(W.value, H.value, layout.value.items.map((it, order) => ({ ...it, order })))
+}
+const drop3d = (): void => {
+  g3d?.destroy()
+  g3d = null
+  is3d.value = false
+}
+onMounted(async () => {
+  if (!can3D() || !glEl.value) return
+  try {
+    const { mountGarland3D } = await withTimeout(import('../lib/three/garland3d'), 8000)
+    if (!alive || !glEl.value) return
+    g3d = await mountGarland3D(
+      glEl.value,
+      memories.map((m, i) => ({ shape: m.shape, focus: m.focus, sway: sway[i]! })),
+      drop3d,
+    )
+    if (!alive) return drop3d()
+    photos.value.forEach((src, i) => g3d?.setPhoto(i, src))
+    sync()
+    is3d.value = true
+  } catch (e) {
+    console.warn('[gerda] 3D-гірлянда недоступна, лишаю 2D', e)
+    drop3d()
+  }
+})
+onBeforeUnmount(() => {
+  alive = false
+  drop3d()
+})
+watch(layout, sync)
+watch(photos, (list) => list.forEach((src, i) => g3d?.setPhoto(i, src)), { deep: true })
+
+// крутити фігурку пальцем; якщо крутили — не відкривати лайтбокс
+let drag: { id: number; x: number; moved: number } | null = null
+function onDown(e: PointerEvent): void {
+  if (!is3d.value || !e.isPrimary) return
+  drag = { id: e.pointerId, x: e.clientX, moved: 0 }
+}
+function onMove(e: PointerEvent, i: number): void {
+  if (!drag || drag.id !== e.pointerId) return
+  const dx = e.clientX - drag.x
+  drag.x = e.clientX
+  drag.moved += Math.abs(dx)
+  if (drag.moved > 6) {
+    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    g3d?.spin(i, dx * 0.35)
+  }
+}
+let suppressClick = false
+function onUp(): void {
+  suppressClick = !!drag && drag.moved > 10
+  drag = null
+}
+
 function open(i: number): void {
+  if (suppressClick) {
+    suppressClick = false
+    return
+  }
   store.lightbox = i
 }
 </script>
@@ -107,7 +175,8 @@ function open(i: number): void {
       <p class="text">{{ G.text }}</p>
     </header>
 
-    <div ref="areaEl" class="area">
+    <div ref="areaEl" class="area" :class="{ is3d }">
+      <canvas ref="glEl" class="gl" aria-hidden="true" />
       <svg class="threads" :viewBox="`0 0 ${W || 1} ${H || 1}`" aria-hidden="true">
         <g v-for="(r, ri) in layout.rows" :key="ri">
           <path :d="r.d" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="2" transform="translate(0 2)" />
@@ -134,6 +203,10 @@ function open(i: number): void {
             :style="boxStyle(it)"
             :aria-label="memories[it.i]!.caption"
             @click="open(it.i)"
+            @pointerdown="onDown"
+            @pointermove="onMove($event, it.i)"
+            @pointerup="onUp"
+            @pointercancel="onUp"
           >
             <ShapePhoto :shape="memories[it.i]!.shape" :src="photos[it.i] ?? ''" :focus="memories[it.i]!.focus" shadow />
           </button>
@@ -185,8 +258,35 @@ function open(i: number): void {
   height: 100%;
   overflow: visible;
 }
+.gl {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.is3d .gl {
+  opacity: 1;
+}
+/* у 3D видно картки з канваса; HTML лишається невидимими кнопками */
+.is3d .string,
+.is3d .pin,
+.is3d .figure > * {
+  opacity: 0;
+}
+.is3d .figure {
+  touch-action: none;
+}
+.is3d .figure:hover,
+.is3d .figure:active {
+  transform: none;
+}
 .hang {
   position: absolute;
+  z-index: 2;
   width: 0;
   height: 0;
   animation: drop 900ms var(--ease-bounce) backwards;

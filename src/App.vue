@@ -9,6 +9,8 @@ import GarlandScene from './scenes/GarlandScene.vue'
 import CouponScene from './scenes/CouponScene.vue'
 import Lightbox from './components/Lightbox.vue'
 import SnowLayer from './components/SnowLayer.vue'
+import Overlay3D from './components/Overlay3D.vue'
+import { fx3d } from './lib/fx3d'
 import SoundToggle from './components/SoundToggle.vue'
 import { sound } from './lib/sound'
 
@@ -51,7 +53,8 @@ watch(
   <Transition name="scene">
     <component :is="current.comp" :key="`${current.key}-${store.run}`" />
   </Transition>
-  <SnowLayer />
+  <SnowLayer v-if="!fx3d.overlay" />
+  <Overlay3D />
   <SoundToggle />
   <Lightbox />
 </template>

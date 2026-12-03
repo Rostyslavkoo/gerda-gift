@@ -73,6 +73,9 @@ export const content = {
     fine: 'дійсний завжди · обміну й поверненню не підлягає',
     stub: 'від Миколая',
     hint: 'відріж купон по пунктиру',
+    save: 'зберегти купон',
+    imageCaption: 'від Миколая · 6 грудня 2026',
+    fileName: 'kupon-vid-mykolaya.png',
   },
 
   finale: {

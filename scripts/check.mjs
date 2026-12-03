@@ -83,6 +83,45 @@ const AUDIO_PROBE = () => {
 }
 
 const scenarios = {
+  async three(browser, base) {
+    const dir = 'screenshots/3d'
+    await mkdir(dir, { recursive: true })
+    for (const [name, opts] of [['390x844', MOBILE], ['1440x900', DESKTOP]]) {
+      const ctx = await browser.newContext({ ...opts, acceptDownloads: true })
+      const page = await ctx.newPage()
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      await page.goto(`${base}?scene=night`)
+      await page.waitForTimeout(3500)
+      ok((await page.locator('.window-box.is3d').count()) === 1, `${name}: вікно-діорама в 3D`)
+      ok((await page.locator('.overlay3d.on').count()) === 1 && (await page.locator('.snow').count()) === 0, `${name}: 3D-сніг замість 2D`)
+      await page.screenshot({ path: `${dir}/night-${name}.png` })
+      await page.goto(`${base}?scene=garland`)
+      await page.waitForTimeout(3000)
+      ok((await page.locator('.area.is3d').count()) === 1, `${name}: гірлянда в 3D`)
+      await page.locator('.figure').nth(1).click({ force: true })
+      await page.waitForTimeout(500)
+      ok((await page.locator('.lightbox').count()) === 1, `${name}: тап по 3D-фігурці відкриває лайтбокс`)
+      await page.keyboard.press('Escape')
+      await page.screenshot({ path: `${dir}/garland-${name}.png` })
+      await page.goto(`${base}?scene=finale`)
+      await page.waitForTimeout(1500)
+      const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.locator('.f-save').click()])
+      await dl.saveAs(`${dir}/coupon-${name}.png`)
+      ok(dl.suggestedFilename().endsWith('.png'), `${name}: купон зберігається картинкою (${dl.suggestedFilename()})`)
+      await page.screenshot({ path: `${dir}/finale-${name}.png` })
+      ok(errors.length === 0, `${name}: без помилок ${errors.join('; ')}`)
+      await ctx.close()
+    }
+    // без WebGL / ?flat=1 — усе лишається 2D
+    const ctx = await browser.newContext(MOBILE)
+    const page = await ctx.newPage()
+    await page.goto(`${base}?scene=night&flat=1`)
+    await page.waitForTimeout(1500)
+    ok((await page.locator('.window-box.is3d').count()) === 0 && (await page.locator('.snow').count()) === 1, 'фолбек: ?flat=1 → 2D-вікно й 2D-сніг')
+    await ctx.close()
+  },
+
   async atmosphere(browser, base) {
     const dir = 'screenshots/stage7'
     await mkdir(dir, { recursive: true })
@@ -132,7 +171,7 @@ const scenarios = {
       await page.goto(`${base}?scene=night`)
       await page.waitForTimeout(1000)
       await page.evaluate(() => {
-        for (const an of document.getAnimations()) if (an.animationName.startsWith('mykolai-walk')) an.currentTime = 22000
+        for (const an of document.getAnimations()) if (an.animationName?.startsWith('mykolai-walk')) an.currentTime = 22000
       })
       await page.waitForTimeout(100)
       const box = await page.locator('.window-wrap').boundingBox()

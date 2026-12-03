@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { useId } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { can3D, withTimeout } from '../../lib/webgl'
+import type { Window3D } from '../../lib/three/window3d'
 import { content } from '../../content'
 import { roughenPath } from '../../lib/paper'
 import { mulberry32, range } from '../../lib/rng'
@@ -17,6 +19,53 @@ const ids = {
   grain: `${uid}-grain`,
 }
 const url = (id: string): string => `url(#${id})`
+
+// ── 3D-діорама (three.js вантажиться окремим чанком; SVG — фолбек) ──
+const svgEl = ref<SVGSVGElement | null>(null)
+const glEl = ref<HTMLCanvasElement | null>(null)
+const is3d = ref(false)
+let win3d: Window3D | null = null
+let alive = true
+const fallback = (): void => {
+  is3d.value = false
+  win3d?.destroy()
+  win3d = null
+}
+onMounted(async () => {
+  if (!can3D() || !svgEl.value || !glEl.value) return
+  try {
+    const { mountWindow3D } = await withTimeout(import('../../lib/three/window3d'), 8000)
+    if (!alive || !svgEl.value || !glEl.value) return
+    const cs = getComputedStyle(document.documentElement)
+    win3d = await mountWindow3D({
+      canvas: glEl.value,
+      svg: svgEl.value,
+      arch: ARCH,
+      line: content.night.windowLine
+        ? {
+            text: content.night.windowLine,
+            x: 38,
+            y: 136,
+            rotate: -4,
+            size: 17,
+            color: cs.getPropertyValue('--paper').trim(),
+            opacity: 0.8,
+            font: cs.getPropertyValue('--font-hand').trim(),
+          }
+        : undefined,
+      onContextLost: fallback,
+    })
+    if (!alive) return win3d.destroy()
+    is3d.value = true
+  } catch (e) {
+    console.warn('[gerda] 3D-вікно недоступне, лишаю SVG', e)
+    fallback()
+  }
+})
+onBeforeUnmount(() => {
+  alive = false
+  win3d?.destroy()
+})
 
 const ARCH = 'M28 352 V150 A122 122 0 0 1 272 150 V352 Z'
 const FRAME = 'M10 360 V150 A140 140 0 0 1 290 150 V360 Z ' + ARCH
@@ -124,7 +173,9 @@ const tiles = [336, 346, 356]
 </script>
 
 <template>
-  <svg class="window" viewBox="0 0 300 360" aria-hidden="true">
+  <div class="window-box" :class="{ is3d }">
+  <canvas ref="glEl" class="window-gl" aria-hidden="true" />
+  <svg ref="svgEl" class="window" viewBox="0 0 300 360" aria-hidden="true">
     <defs>
       <clipPath :id="ids.arch"><path :d="ARCH" /></clipPath>
       <linearGradient :id="ids.sky" x1="0" y1="0" x2="0" y2="1">
@@ -154,9 +205,10 @@ const tiles = [336, 346, 356]
     </defs>
 
     <g :clip-path="url(ids.arch)">
+      <g data-layer="sky">
       <rect x="0" y="0" width="300" height="360" :fill="url(ids.sky)" />
 
-      <g class="stars">
+      <g class="stars" data-layer="stars">
         <path
           v-for="(s, i) in stars"
           :key="i"
@@ -170,6 +222,7 @@ const tiles = [336, 346, 356]
 
       <circle cx="218" cy="104" r="66" :fill="url(ids.moonGlow)" />
       <circle cx="218" cy="104" r="24" fill="#fbecc4" :mask="url(ids.moonMask)" />
+      </g>
 
       <text
         v-if="content.night.windowLine"
@@ -179,11 +232,12 @@ const tiles = [336, 346, 356]
         transform="rotate(-4 38 136)"
       >{{ content.night.windowLine }}</text>
 
-      <g fill="#33467c">
+      <g fill="#33467c" data-layer="far">
         <path :d="far.base" />
         <path v-for="(d, i) in far.extras" :key="i" :d="d" />
       </g>
 
+      <g data-layer="mid">
       <g :filter="url(ids.layerShadow)">
         <path v-for="(d, i) in mid" :key="i" :d="d" fill="#222f5a" />
         <rect v-for="(w, i) in darkWins" :key="`d${i}`" :x="w.x" :y="w.y" width="4" height="6" fill="#1a2449" />
@@ -191,9 +245,10 @@ const tiles = [336, 346, 356]
       <g :filter="url(ids.glow)" fill="var(--window-light)">
         <rect v-for="(w, i) in litWins" :key="`l${i}`" :x="w.x" :y="w.y" width="4" height="6" />
       </g>
+      </g>
 
       <!-- пасхалка: святий Миколай іде за ближніми дахами (раз на ~90 с, за 45 с) -->
-      <g class="mykolai-walk">
+      <g class="mykolai-walk" data-layer="santa">
         <g class="mykolai-bob" fill="#0d1230">
           <!-- мішок за спиною -->
           <ellipse cx="-8.5" cy="-19" rx="6" ry="7.5" transform="rotate(-14 -8.5 -19)" />
@@ -210,14 +265,17 @@ const tiles = [336, 346, 356]
         </g>
       </g>
 
+      <g data-layer="near">
       <g :filter="url(ids.layerShadow)">
         <path :d="near" fill="#151c3a" />
         <path d="M141 305 V286 M136 291 H146 M137.5 296 H144.5" stroke="#151c3a" stroke-width="1.6" stroke-linecap="round" fill="none" />
       </g>
       <path :d="tiles" stroke="#1d2650" stroke-width="1.2" fill="none" />
+      </g>
     </g>
 
     <!-- рама -->
+    <g data-layer="frame">
     <g :filter="url(ids.frameShadow)">
       <path :d="FRAME" fill-rule="evenodd" fill="var(--paper)" />
       <rect x="147" y="30" width="6" height="322" fill="var(--paper)" />
@@ -234,10 +292,34 @@ const tiles = [336, 346, 356]
     <path d="M-2 342 H302 V345 H-2 Z" fill="#d9b585" />
     <path d="M-2 356 Q-2 361 3 361 H297 Q302 361 302 356 V358 H-2 Z" fill="var(--kraft-deep)" />
     <path class="svg-grain" d="M-2 342 H302 V356 Q302 361 297 361 H3 Q-2 361 -2 356 Z" :fill="url(ids.grain)" />
+    </g>
   </svg>
+  </div>
 </template>
 
 <style scoped>
+.window-box {
+  position: relative;
+}
+/* канвас = viewBox −12…312 × −12…374 (запас під тінь рами й зсув шарів) */
+.window-gl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 108%;
+  aspect-ratio: 324 / 386;
+  margin: -4% 0 0 -4%;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  pointer-events: none;
+}
+.is3d .window-gl {
+  opacity: 1;
+}
+.is3d .window {
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
 .window {
   width: 100%;
   height: auto;

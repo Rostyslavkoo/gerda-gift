@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { content } from '../content'
 import { store, go, restart, debug } from '../store'
 import { createCutter, type Cutter } from '../lib/cutter'
 import { confetti } from '../lib/confetti'
+import { confetti3d } from '../lib/fx3d'
 import { sound } from '../lib/sound'
 import { handcutClip } from '../lib/paper'
 import { typo } from '../lib/typo'
@@ -56,7 +57,7 @@ function onCutDone(): void {
   phase.value = 'cut'
   sound.pop()
   go('finale')
-  if (sceneEl.value) confetti(sceneEl.value, { count: 60, spread: 700 })
+  if (!confetti3d(60, 700) && sceneEl.value) confetti(sceneEl.value, { count: 60, spread: 700 })
   later(900, () => {
     phase.value = 'finale'
     sound.chime()
@@ -98,6 +99,40 @@ function onKey(e: KeyboardEvent): void {
 }
 
 const finaleClip = handcutClip(4100, 1.4)
+
+// ── зберегти купон картинкою: готуємо PNG заздалегідь, щоб share() стартував одразу з тапу (iOS) ──
+const mainEl = ref<HTMLElement | null>(null)
+let imageBlob: Promise<Blob> | null = null
+const prepareImage = (): Promise<Blob> | null => {
+  if (!mainEl.value) return null
+  imageBlob ??= import('../lib/couponImage').then((m) =>
+    m.renderCouponImage(mainEl.value!, { caption: K.imageCaption }),
+  )
+  imageBlob.catch(() => (imageBlob = null))
+  return imageBlob
+}
+watch(
+  phase,
+  (p) => {
+    if (p === 'finale') window.setTimeout(() => void prepareImage(), 300)
+  },
+  { immediate: true },
+)
+const saving = ref(false)
+async function saveCoupon(): Promise<void> {
+  if (saving.value) return
+  saving.value = true
+  try {
+    const blob = await prepareImage()
+    if (!blob) return
+    const { saveImage } = await import('../lib/couponImage')
+    await saveImage(blob, K.fileName, K.title)
+  } catch (e) {
+    console.warn('[gerda] не вдалося зберегти купон', e)
+  } finally {
+    saving.value = false
+  }
+}
 </script>
 
 <template>
@@ -112,7 +147,7 @@ const finaleClip = handcutClip(4100, 1.4)
         @focus="showAuto = true"
       >
         <!-- основна частина -->
-        <div class="part main">
+        <div ref="mainEl" class="part main">
           <svg viewBox="0 0 312 200" aria-hidden="true">
             <defs>
               <SvgGrain :id="ids.grain" />
@@ -173,7 +208,17 @@ const finaleClip = handcutClip(4100, 1.4)
           <h1 class="f-title">{{ F.title }}</h1>
           <p class="f-text">{{ typo(F.text) }}</p>
           <p class="f-sign">{{ F.sign }}</p>
-          <PaperButton :seed="61" class="f-again" @click="restart()">{{ F.again }}</PaperButton>
+          <div class="f-actions">
+            <PaperButton :seed="62" variant="gold" class="f-save" :disabled="saving" @click="saveCoupon">
+              <span class="f-save-in">
+                <svg class="f-save-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 4 V15 M7.5 10.5 L12 15 L16.5 10.5 M5 19 H19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                {{ K.save }}
+              </span>
+            </PaperButton>
+            <PaperButton :seed="61" class="f-again" @click="restart()">{{ F.again }}</PaperButton>
+          </div>
         </div>
       </div>
     </div>
@@ -388,8 +433,24 @@ const finaleClip = handcutClip(4100, 1.4)
   color: var(--paper);
   opacity: 0.9;
 }
-.f-again {
+.f-actions {
   margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 14px;
+}
+.f-save-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  white-space: nowrap;
+}
+.f-save-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
 }
 
 @media (prefers-reduced-motion: reduce) {

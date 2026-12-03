@@ -4,7 +4,7 @@ import { mulberry32, pick, range } from './rng'
 const DEG = Math.PI / 180
 
 /** Одна сніжинка → dataURL (PNG із прозорістю). S — розмір канвасу (2× розмір показу). */
-export function makeSnowflake(seed: number, S = 128): string {
+export function makeSnowflake(seed: number, S = 128, shadow = true): string {
   const rng = mulberry32(seed)
   const cx = S / 2
   const cy = S / 2
@@ -91,18 +91,25 @@ export function makeSnowflake(seed: number, S = 128): string {
   out.width = out.height = S
   const o = out.getContext('2d')
   if (!o) return ''
-  o.shadowColor = 'rgba(0,0,0,.28)'
-  o.shadowBlur = 0.02 * S
-  o.shadowOffsetY = 0.012 * S
+  if (shadow) {
+    o.shadowColor = 'rgba(0,0,0,.28)'
+    o.shadowBlur = 0.02 * S
+    o.shadowOffsetY = 0.012 * S
+  }
   o.drawImage(tmp, 0, 0)
   return out.toDataURL('image/png')
 }
 
 const SEEDS = [11, 23, 37, 41, 59, 73]
-let cache: string[] | null = null
+const cache = new Map<string, string[]>()
 
-/** 6 варіантів із фіксованими сідами (генеруються один раз). */
-export function snowflakeVariants(): string[] {
-  cache ??= SEEDS.map((s) => makeSnowflake(s, 128))
-  return cache
+/** 6 варіантів із фіксованими сідами (генеруються один раз). flat — без тіні, для 3D. */
+export function snowflakeVariants(flat = false, S = 128): string[] {
+  const key = `${flat}-${S}`
+  let v = cache.get(key)
+  if (!v) {
+    v = SEEDS.map((s) => makeSnowflake(s, S, !flat))
+    cache.set(key, v)
+  }
+  return v
 }
