@@ -43,3 +43,10 @@
 .paper-depth {
   filter: var(--paper-shadow);
 }
+
+/* Зерно всередині SVG: друга копія фігури з fill="url(#grain…)" */
+.svg-grain {
+  mix-blend-mode: multiply;
+  opacity: 0.38;
+  pointer-events: none;
+}

@@ -47,9 +47,17 @@ export async function grainTexture(seed = 7): Promise<string> {
   })
 }
 
+let grainPromise: Promise<string> | null = null
+
+/** URL текстури зерна (генерується один раз). Для SVG-шаблонів. */
+export function getGrainUrl(): Promise<string> {
+  grainPromise ??= grainTexture()
+  return grainPromise
+}
+
 /** Ставить `--grain: url(...)` на :root. */
 export async function installGrain(): Promise<void> {
-  const url = await grainTexture()
+  const url = await getGrainUrl()
   if (url) document.documentElement.style.setProperty('--grain', `url("${url}")`)
 }
 
