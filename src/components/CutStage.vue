@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Сцена різання: 1) «дірка», 2) шматок-картка з двома гранями, 3) оверлей різання.
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { can3D, withTimeout } from '../lib/webgl'
+import type { Cut3D } from '../lib/three/cut3d'
 import type { Memory, ShapeId } from '../content'
 import { SHAPES } from '../lib/shapes'
 import { createCutter, type Cutter } from '../lib/cutter'
@@ -27,6 +29,50 @@ const overlay = ref<SVGSVGElement | null>(null)
 const stageEl = ref<HTMLElement | null>(null)
 const state = ref<'idle' | 'cut' | 'lifted' | 'flipped'>('idle')
 
+// ── 3D-шматок (three.js окремим чанком; без WebGL лишається CSS-переворот) ──
+// канвас ширший за сцену: −150…450 × −330…420 (одиниці viewBox 300), щоб шматок міг злітати
+const BOUNDS = { left: -150, top: -330, right: 450, bottom: 420 }
+const glEl = ref<HTMLCanvasElement | null>(null)
+const is3d = ref(false)
+let three: Cut3D | null = null
+let alive = true
+const drop3d = (): void => {
+  three?.destroy()
+  three = null
+  is3d.value = false
+}
+onMounted(async () => {
+  if (!can3D() || !glEl.value) return
+  try {
+    const { mountCut3D } = await withTimeout(import('../lib/three/cut3d'), 8000)
+    if (!alive || !glEl.value || state.value !== 'idle') return
+    three = await mountCut3D({ canvas: glEl.value, shape: props.shape, focus: props.focus, bounds: BOUNDS, onContextLost: drop3d })
+    if (!alive || state.value !== 'idle') return drop3d()
+    three.setPhoto(props.src)
+    is3d.value = true
+  } catch (e) {
+    console.warn('[gerda] 3D-різання недоступне, лишаю CSS', e)
+    drop3d()
+  }
+})
+watch(
+  () => props.src,
+  (s) => three?.setPhoto(s),
+)
+// канвас видно лише від вирізання до кінця польоту: під 3D-перегортанням аркуша він не потрібен
+const glDone = ref(false)
+watch(
+  () => props.flyAway,
+  (f) => {
+    if (!f || !three) return
+    three.flyAway()
+    later(410, () => {
+      glDone.value = true
+      drop3d()
+    })
+  },
+)
+
 let cutter: Cutter | null = null
 const timers: number[] = []
 const later = (ms: number, fn: () => void): void => {
@@ -50,11 +96,16 @@ onMounted(() => {
     },
     onDone: () => {
       state.value = 'cut'
+      three?.cut()
       sound.pop()
       emit('cut')
-      later(120, () => (state.value = 'lifted'))
+      later(120, () => {
+        state.value = 'lifted'
+        three?.lift()
+      })
       later(520, () => {
         state.value = 'flipped'
+        three?.flip()
         sound.rustle()
         emit('flip')
       })
@@ -63,6 +114,8 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
+  alive = false
+  drop3d()
   cutter?.destroy()
   timers.forEach((t) => window.clearTimeout(t))
 })
@@ -73,7 +126,8 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="stageEl" class="cut-stage" :class="[`is-${state}`, { 'fly-away': flyAway }]">
+  <div ref="stageEl" class="cut-stage" :class="[`is-${state}`, { 'fly-away': flyAway, is3d, 'gl-done': glDone }]">
+    <canvas ref="glEl" class="gl" aria-hidden="true" />
     <!-- 1. дірка -->
     <svg class="layer hole" viewBox="0 0 300 300" aria-hidden="true">
       <defs>
@@ -132,6 +186,27 @@ defineExpose({
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+.gl {
+  position: absolute;
+  z-index: 2;
+  left: -50%;
+  top: -110%;
+  width: 200%;
+  height: 250%;
+  pointer-events: none;
+  visibility: hidden;
+}
+.is3d:not(.is-idle):not(.gl-done) .gl {
+  visibility: visible;
+}
+.gl-done .gl {
+  display: none;
+}
+/* у 3D після вирізання HTML-шматок ховаємо — його місце займає паперова фігурка з канваса */
+.is3d:not(.is-idle) .piece,
+.gl-done .piece {
+  visibility: hidden;
 }
 .overlay {
   overflow: visible;

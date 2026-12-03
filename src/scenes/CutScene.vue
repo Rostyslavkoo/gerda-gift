@@ -334,21 +334,34 @@ const scraps = [
   to { opacity: 1; transform: none; }
 }
 
-/* зміна аркуша: старий виїжджає вліво, новий заїжджає справа */
-.sheet-enter-active,
-.sheet-leave-active {
-  transition: transform 500ms var(--ease-in-paper), opacity 500ms ease;
+/* зміна аркуша в 3D: старий перегортається вліво, як сторінка блокнота,
+   новий піднімається зі стосу під ним */
+.sheet-area {
+  perspective: 1300px;
+  perspective-origin: 50% 35%;
+}
+.sheet-enter-active {
+  transition:
+    transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms,
+    opacity 400ms ease 120ms;
 }
 .sheet-leave-active {
   position: absolute;
+  z-index: 3;
   top: 0;
   left: 0;
+  transform-origin: 0% 50%;
+  transition:
+    transform 720ms cubic-bezier(0.5, 0.05, 0.55, 0.75),
+    opacity 260ms ease 460ms;
 }
 .sheet-enter-from {
-  transform: translateX(110vw) rotate(4deg);
+  transform: translate3d(0, 26px, -170px) rotateX(14deg) rotate(1.5deg);
+  opacity: 0;
 }
 .sheet-leave-to {
-  transform: translateX(-110vw) rotate(-6deg);
+  transform: translate3d(-14%, -2%, -60px) rotateY(84deg) rotateZ(-4deg);
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

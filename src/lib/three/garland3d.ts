@@ -1,7 +1,10 @@
 // 3D-гірлянда: фігурки — тонкі паперові картки (фото спереду, папір ззаду) на нитці з прищіпкою.
 // Розкладка приходить готова з GarlandScene (у пікселях), площина z=0 збігається з HTML.
 import { THREE, createRenderer, fitCamera, destroyRenderer, disposeTree, canvasTexture, loadImage } from './util'
-import { getGrainUrl } from '../paper'
+
+const paperShape = (ctx: CanvasRenderingContext2D, d: string, color: string, g: HTMLImageElement | null): void =>
+  paperShapeK(ctx, d, color, g, K, ALLOW * 2)
+import { grain, paperShape as paperShapeK } from './paperTex'
 import { SHAPES } from '../shapes'
 import type { Memory, ShapeId } from '../../content'
 
@@ -28,36 +31,6 @@ export interface Garland3D {
 const ALLOW = 14
 const TEX = 512
 const K = TEX / 300
-
-let grainImg: Promise<HTMLImageElement | null> | null = null
-const grain = (): Promise<HTMLImageElement | null> => {
-  grainImg ??= getGrainUrl().then((u) => (u ? loadImage(u).catch(() => null) : null))
-  return grainImg
-}
-
-function paperShape(ctx: CanvasRenderingContext2D, d: string, color: string, g: HTMLImageElement | null): void {
-  const p = new Path2D(d)
-  ctx.save()
-  ctx.scale(K, K)
-  ctx.fillStyle = color
-  ctx.strokeStyle = color
-  ctx.lineWidth = ALLOW * 2
-  ctx.lineJoin = 'round'
-  ctx.fill(p)
-  ctx.stroke(p)
-  if (g) {
-    ctx.globalCompositeOperation = 'multiply'
-    ctx.globalAlpha = 0.38
-    const pat = ctx.createPattern(g, 'repeat')
-    if (pat) {
-      ctx.fillStyle = pat
-      ctx.strokeStyle = pat
-      ctx.fill(p)
-      ctx.stroke(p)
-    }
-  }
-  ctx.restore()
-}
 
 function drawFront(c: HTMLCanvasElement, m: GarlandMemory3D, paper: string, g: HTMLImageElement | null, img: HTMLImageElement | null): void {
   const ctx = c.getContext('2d')
