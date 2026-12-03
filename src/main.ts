@@ -5,6 +5,7 @@ import '@fontsource/amatic-sc/700.css'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/paper.css'
+import './styles/cutter.css'
 import App from './App.vue'
 import { installGrain } from './lib/paper'
 

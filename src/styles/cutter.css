@@ -1,0 +1,47 @@
+/* Оверлей різання (елементи створює lib/cutter.ts) */
+.cutter-svg {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cutter-svg {
+    cursor: none;
+  }
+}
+.cutter-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cutter-pulse 1.4s ease-out infinite;
+}
+@keyframes cutter-pulse {
+  0% { transform: scale(0.6); opacity: 0.7; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+.cutter-start {
+  transition: opacity 300ms ease;
+}
+.cutter.is-active .cutter-start {
+  opacity: 0;
+}
+.cutter-guide,
+.cutter-scissors {
+  transition: opacity 400ms ease;
+}
+.cutter.is-done .cutter-guide,
+.cutter.is-done .cutter-scissors {
+  opacity: 0;
+}
+
+.shaving {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  background: var(--paper);
+  border-radius: 1px;
+  box-shadow: 0 1px 1px rgba(40, 25, 15, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cutter-pulse { animation: none; }
+}

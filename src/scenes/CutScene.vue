@@ -1,27 +1,361 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { content } from '../content'
-import { store, nextMemory } from '../store'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { content, type ShapeId } from '../content'
+import { store, nextMemory, debug } from '../store'
+import { handcutClip } from '../lib/paper'
+import { resolvePhoto, preloadPhoto } from '../lib/placeholder'
+import { SHAPES } from '../lib/shapes'
+import { typo } from '../lib/typo'
+import CutStage from '../components/CutStage.vue'
+import FilmStamp from '../components/FilmStamp.vue'
 import PaperButton from '../components/PaperButton.vue'
+import PaperStar from '../components/PaperStar.vue'
 
+const C = content.cut
 const total = content.memories.length
-const memory = computed(() => content.memories[store.memoryIndex])
-const isLast = computed(() => store.memoryIndex === total - 1)
+
+// ?debug=1&shape=tree — перевірка будь-якої фігури (лише в debug)
+const shapeOverride = (() => {
+  const s = new URLSearchParams(window.location.search).get('shape')
+  return debug && s && s in SHAPES ? (s as ShapeId) : null
+})()
+
+const index = computed(() => store.memoryIndex)
+const memory = computed(() => content.memories[index.value]!)
+const shape = computed<ShapeId>(() => shapeOverride ?? memory.value.shape)
+const isLast = computed(() => index.value === total - 1)
+
+const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches
+const hint = finePointer ? C.hintMouse : C.hintTouch
+
+type Step = 'cutting' | 'cut' | 'revealed'
+const step = ref<Step>('cutting')
+const showAuto = ref(false)
+const flyAway = ref(false)
+const leaving = ref(false)
+const src = ref('')
+type StageApi = InstanceType<typeof CutStage>
+let stage: StageApi | null = null
+// функціональний ref: під час зміни аркуша старий екземпляр не затирає новий
+function setStage(el: unknown): void {
+  if (el) stage = el as StageApi
+}
+
+let autoTimer = 0
+function resetForMemory(): void {
+  step.value = 'cutting'
+  showAuto.value = false
+  flyAway.value = false
+  leaving.value = false
+  window.clearTimeout(autoTimer)
+  autoTimer = window.setTimeout(() => (showAuto.value = true), 5000)
+  const i = index.value
+  src.value = ''
+  void resolvePhoto(memory.value, i).then((s) => {
+    if (i === index.value) src.value = s
+  })
+  const next = content.memories[i + 1]
+  if (next) preloadPhoto(next, i + 1)
+}
+onMounted(resetForMemory)
+watch(index, resetForMemory)
+onBeforeUnmount(() => window.clearTimeout(autoTimer))
+
+function onCut(): void {
+  step.value = 'cut'
+  window.clearTimeout(autoTimer)
+}
+function onRevealed(): void {
+  step.value = 'revealed'
+}
+function cutForMe(): void {
+  stage?.auto()
+}
+function onStageKey(e: KeyboardEvent): void {
+  if (e.key === 'Enter' && step.value === 'cutting') {
+    e.preventDefault()
+    cutForMe()
+  }
+}
+function goNext(): void {
+  if (leaving.value) return
+  leaving.value = true
+  flyAway.value = true
+  window.setTimeout(() => nextMemory(), 430)
+}
+
+const sheetClip = computed(() => handcutClip(1400 + index.value, 1.2))
+const scraps = [
+  { cls: 's1', clip: handcutClip(1501, 3), color: 'var(--paper)' },
+  { cls: 's2', clip: handcutClip(1502, 3), color: 'var(--red)' },
+  { cls: 's3', clip: handcutClip(1503, 3), color: 'var(--gold)' },
+  { cls: 's4', clip: handcutClip(1504, 3), color: 'var(--paper-2)' },
+]
 </script>
 
 <template>
-  <section class="scene stub bg-kraft grain">
-    <h1 class="title">{{ content.cut.title }}</h1>
-    <p class="note">{{ content.ui.counter(store.memoryIndex + 1, total) }}</p>
-    <p v-if="memory" class="note">{{ memory.caption }}</p>
-    <PaperButton :seed="31 + store.memoryIndex" @click="nextMemory()">
-      {{ isLast ? content.cut.last : content.cut.next }}
-    </PaperButton>
+  <section class="scene cut bg-kraft grain">
+    <div class="scraps" aria-hidden="true">
+      <span v-for="s in scraps" :key="s.cls" class="scrap" :class="s.cls" :style="{ clipPath: s.clip, background: s.color }" />
+    </div>
+
+    <header class="head">
+      <h1 class="title">{{ C.title }}</h1>
+      <div class="counter" aria-hidden="true">
+        <PaperStar
+          v-for="i in total"
+          :key="i"
+          size="22px"
+          :rotate="(i * 37) % 24 - 12"
+          :fill="i - 1 < index || (i - 1 === index && step !== 'cutting') ? 'var(--red)' : 'var(--paper-2)'"
+        />
+      </div>
+      <p class="sr-only" aria-live="polite">{{ content.ui.counter(index + 1, total) }}</p>
+    </header>
+
+    <div class="sheet-area">
+      <Transition name="sheet">
+        <div :key="index" class="sheet-wrap">
+          <!-- фон аркуша окремим шаром: filter/clip-path на предках 3D-перевороту ламають його в Safari -->
+          <div class="sheet-shadow" aria-hidden="true">
+            <div class="sheet-bg paper grain" :style="{ clipPath: sheetClip }" />
+          </div>
+          <div class="sheet">
+            <div
+              class="stage-box"
+              tabindex="0"
+              role="application"
+              :aria-label="hint"
+              @keydown="onStageKey"
+              @focus="showAuto = true"
+            >
+              <CutStage
+                :ref="setStage"
+                :shape="shape"
+                :src="src"
+                :focus="memory.focus"
+                :debug="debug"
+                :fly-away="flyAway"
+                @cut="onCut"
+                @revealed="onRevealed"
+              />
+            </div>
+
+            <div class="info">
+              <Transition name="info" mode="out-in">
+                <p v-if="step !== 'revealed'" key="hint" class="hint" :class="{ faded: step === 'cut' }">{{ hint }}</p>
+                <div v-else key="cap" class="caption-box">
+                  <p class="caption">{{ typo(memory.caption) }}</p>
+                  <FilmStamp :date="memory.date" />
+                </div>
+              </Transition>
+            </div>
+
+            <div class="actions">
+              <PaperButton
+                v-if="step === 'revealed'"
+                :seed="1600 + index"
+                variant="red"
+                class="btn-next"
+                @click="goNext"
+              >
+                {{ isLast ? C.last : C.next }}
+              </PaperButton>
+              <PaperButton
+                v-else
+                :seed="1700"
+                class="btn-auto"
+                :class="{ visible: showAuto && step === 'cutting' }"
+                @click="cutForMe"
+                @focus="showAuto = true"
+              >
+                {{ C.auto }}
+              </PaperButton>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.scene {
+.cut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2svh, 18px);
+  padding-top: calc(var(--sat) + clamp(10px, 2.5svh, 28px));
   color: var(--ink);
+  --stage: min(78vw, 44svh, 380px);
+}
+
+/* статичні обрізки паперу по краях столу */
+.scraps {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+.scrap {
+  position: absolute;
+  display: block;
+  filter: drop-shadow(0 2px 2px rgba(60, 40, 20, 0.3));
+}
+.s1 { width: 70px; height: 46px; left: -18px; top: 18%; transform: rotate(-24deg); }
+.s2 { width: 34px; height: 70px; right: -8px; top: 9%; transform: rotate(18deg); }
+.s3 { width: 52px; height: 22px; left: 6%; bottom: 5%; transform: rotate(12deg); }
+.s4 { width: 80px; height: 40px; right: -22px; bottom: 16%; transform: rotate(-14deg); }
+
+.head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.head .title {
+  color: var(--ink);
+  font-size: clamp(38px, 9vw, 52px);
+}
+.counter {
+  display: flex;
+  gap: 6px;
+}
+
+.sheet-area {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: min(92vw, 440px);
+}
+.sheet-wrap {
+  position: relative;
+  width: 100%;
+  transform: rotate(-1deg);
+}
+.sheet-shadow {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.08)) drop-shadow(0 10px 14px rgba(60, 35, 15, 0.35));
+}
+.sheet-bg {
+  position: absolute;
+  inset: 0;
+}
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(12px, 2.4svh, 22px) 14px clamp(10px, 2svh, 18px);
+}
+.stage-box {
+  position: relative;
+  z-index: 2;
+  width: var(--stage);
+  border-radius: 8px;
+}
+.stage-box:focus-visible {
+  outline-offset: 2px;
+}
+
+.info {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: calc(var(--fs-l) * 2.3 + 24px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 8px;
+}
+.hint {
+  font-size: var(--fs-m);
+  color: #6b5446;
+  transition: opacity 300ms ease;
+}
+.hint.faded {
+  opacity: 0;
+}
+.caption-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.caption {
+  font-size: var(--fs-l);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.info-enter-active {
+  transition: opacity 450ms var(--ease-in-paper), transform 450ms var(--ease-bounce);
+}
+.info-leave-active {
+  transition: opacity 200ms ease;
+}
+.info-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+.info-leave-to {
+  opacity: 0;
+}
+
+.actions {
+  position: relative;
+  z-index: 2;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-auto {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 400ms ease, transform 220ms var(--ease-bounce);
+}
+.btn-auto.visible,
+.btn-auto:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.btn-next {
+  animation: pop-in 420ms var(--ease-bounce);
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* зміна аркуша: старий виїжджає вліво, новий заїжджає справа */
+.sheet-enter-active,
+.sheet-leave-active {
+  transition: transform 500ms var(--ease-in-paper), opacity 500ms ease;
+}
+.sheet-leave-active {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.sheet-enter-from {
+  transform: translateX(110vw) rotate(4deg);
+}
+.sheet-leave-to {
+  transform: translateX(-110vw) rotate(-6deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-enter-from,
+  .sheet-leave-to {
+    transform: rotate(-1deg);
+    opacity: 0;
+  }
 }
 </style>

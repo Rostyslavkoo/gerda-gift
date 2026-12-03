@@ -16,7 +16,151 @@ async function centerOf(page, selector) {
 }
 const sceneText = (page) => page.locator('section.scene').last().innerText()
 
+/** Точки контуру `.cutter-guide` в екранних координатах. */
+async function contourPoints(page, n = 90) {
+  return page.evaluate((n) => {
+    const path = document.querySelector('.cutter-guide')
+    const m = path.getScreenCTM()
+    const L = path.getTotalLength()
+    const out = []
+    for (let i = 0; i <= n; i++) {
+      const p = path.getPointAtLength((L * i) / n)
+      const s = new DOMPoint(p.x, p.y).matrixTransform(m)
+      // невеликий «тремор» руки: ±4px
+      out.push({ x: s.x + Math.sin(i * 1.7) * 4, y: s.y + Math.cos(i * 1.3) * 4 })
+    }
+    return out
+  }, n)
+}
+const pageMoved = (page) =>
+  page.evaluate(() => window.scrollX + window.scrollY + (document.scrollingElement?.scrollTop ?? 0) + (window.visualViewport?.offsetTop ?? 0))
+
+async function traceWithFinger(page, pts, stepMs, onHalf) {
+  const cdp = await page.context().newCDPSession(page)
+  const tp = (p) => [{ x: p.x, y: p.y, id: 1, radiusX: 8, radiusY: 8, force: 1 }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(pts[0]) })
+  for (let i = 1; i < pts.length; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(pts[i]) })
+    await page.waitForTimeout(stepMs)
+    if (i === Math.floor(pts.length / 2) && onHalf) await onHalf()
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+async function traceWithMouse(page, pts, stepMs, onHalf) {
+  await page.mouse.move(pts[0].x, pts[0].y)
+  await page.mouse.down()
+  for (let i = 1; i < pts.length; i++) {
+    await page.mouse.move(pts[i].x, pts[i].y)
+    await page.waitForTimeout(stepMs)
+    if (i === Math.floor(pts.length / 2) && onHalf) await onHalf()
+  }
+  await page.mouse.up()
+}
+
 const scenarios = {
+  async cut(browser, base) {
+    const dir = 'screenshots/stage4'
+    await mkdir(dir, { recursive: true })
+    const sizes = [
+      ['390x844', MOBILE, traceWithFinger],
+      ['1440x900', DESKTOP, traceWithMouse],
+      ['360x640', { ...MOBILE, viewport: { width: 360, height: 640 } }, traceWithFinger],
+    ]
+    for (const [name, opts, trace] of sizes) {
+      const ctx = await browser.newContext(opts)
+      const page = await ctx.newPage()
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+      await page.goto(`${base}?scene=cut&m=0`)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(1000)
+      await page.screenshot({ path: `${dir}/cut-start-${name}.png` })
+      const pts = await contourPoints(page)
+      const t0 = Date.now()
+      let moved = 0
+      await trace(page, pts, 28, async () => {
+        moved += await pageMoved(page)
+        await page.screenshot({ path: `${dir}/cut-half-${name}.png` })
+      })
+      await page.waitForSelector('.cut-stage.is-flipped', { timeout: 3000 }).catch(() => null)
+      const dt = ((Date.now() - t0) / 1000).toFixed(1)
+      ok(await page.locator('.cut-stage.is-flipped').count(), `[${name}] вирізано ${trace === traceWithFinger ? 'пальцем' : 'мишкою'} за ${dt} с`)
+      moved += await pageMoved(page)
+      ok(moved === 0, `[${name}] сторінка під час різання не рухалась`)
+      await page.waitForTimeout(500)
+      await page.screenshot({ path: `${dir}/cut-flip-mid-${name}.png` })
+      await page.waitForTimeout(1200)
+      ok(await page.locator('.caption').count(), `[${name}] з'явився підпис`)
+      await page.screenshot({ path: `${dir}/cut-revealed-${name}.png` })
+      await page.locator('.btn-next').click()
+      await page.waitForTimeout(650)
+      await page.screenshot({ path: `${dir}/cut-next-transition-${name}.png` })
+      await page.waitForTimeout(800)
+      const hasHint = await page.locator('.hint').count()
+      ok(hasHint, `[${name}] «далі» відкриває наступний спогад`)
+      await page.screenshot({ path: `${dir}/cut-second-${name}.png` })
+      ok(errors.length === 0, `[${name}] без помилок ${errors.join('; ')}`)
+      await ctx.close()
+    }
+
+    // усі 6 фігур мишкою (debug=1 показує точки)
+    for (const shape of ['heart', 'star', 'circle', 'house', 'mitten', 'tree']) {
+      const ctx = await browser.newContext(DESKTOP)
+      const page = await ctx.newPage()
+      await page.goto(`${base}?scene=cut&m=1&debug=1&shape=${shape}`)
+      await page.waitForTimeout(900)
+      const pts = await contourPoints(page, 80)
+      const t0 = Date.now()
+      await traceWithMouse(page, pts, 30, shape === 'tree' ? () => page.screenshot({ path: `${dir}/debug-tree-half.png` }) : null)
+      await page.waitForSelector('.cut-stage.is-flipped', { timeout: 3000 }).catch(() => null)
+      const okCut = await page.locator('.cut-stage.is-flipped').count()
+      ok(okCut, `фігура ${shape}: вирізано мишкою за ${((Date.now() - t0) / 1000).toFixed(1)} с`)
+      if (shape === 'tree' || shape === 'mitten') {
+        await page.waitForTimeout(1400)
+        await page.screenshot({ path: `${dir}/shape-${shape}-revealed.png` })
+      }
+      await ctx.close()
+    }
+
+    // «ріж за мене»: з'являється через 5 с і дорізає
+    {
+      const ctx = await browser.newContext(MOBILE)
+      const page = await ctx.newPage()
+      await page.goto(`${base}?scene=cut&m=2`)
+      await page.waitForTimeout(1500)
+      ok(!(await page.locator('.btn-auto.visible').count()), '«ріж за мене» прихована перші 5 с')
+      await page.waitForTimeout(4000)
+      ok(await page.locator('.btn-auto.visible').count(), '«ріж за мене» з\'явилась через 5 с')
+      await page.locator('.btn-auto').click()
+      await page.waitForTimeout(900)
+      await page.screenshot({ path: `${dir}/auto-mid-390x844.png` })
+      await page.waitForSelector('.cut-stage.is-flipped', { timeout: 4000 }).catch(() => null)
+      ok(await page.locator('.cut-stage.is-flipped').count(), '«ріж за мене» вирізає фігуру')
+      await ctx.close()
+    }
+
+    // клавіатура: Tab на сцену → Enter = «ріж за мене»; останній спогад → «Гірлянда»
+    {
+      const ctx = await browser.newContext(DESKTOP)
+      const page = await ctx.newPage()
+      await page.goto(`${base}?scene=cut&m=4`)
+      await page.waitForTimeout(900)
+      await page.keyboard.press('Tab')
+      const focused = await page.evaluate(() => document.activeElement?.className ?? '')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.cut-stage.is-flipped', { timeout: 4000 }).catch(() => null)
+      ok(await page.locator('.cut-stage.is-flipped').count(), `Tab (${focused}) + Enter вирізає`)
+      await page.waitForTimeout(1500)
+      const label = await page.locator('.btn-next').innerText()
+      ok(label.includes('гірлянду'), `на останньому спогаді кнопка «${label}»`)
+      await page.locator('.btn-next').click()
+      await page.waitForTimeout(1400)
+      ok((await sceneText(page)).includes('Гірлянда'), 'після останнього — «Гірлянда»')
+      await ctx.close()
+    }
+  },
+
   async letter(browser, base) {
     const dir = 'screenshots/stage3'
     await mkdir(dir, { recursive: true })
