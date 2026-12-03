@@ -114,7 +114,7 @@ svg {
 }
 
 /* ТИМЧАСОВО (етап 1): розкладка заглушок сцен */
-.stub {
+.stub-layout {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -122,7 +122,7 @@ svg {
   gap: 18px;
   text-align: center;
 }
-.stub .note {
+.stub-layout .note {
   font-size: var(--fs-l);
   max-width: 22ch;
 }

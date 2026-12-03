@@ -58,6 +58,70 @@ async function traceWithMouse(page, pts, stepMs, onHalf) {
 }
 
 const scenarios = {
+  async coupon(browser, base) {
+    const dir = 'screenshots/stage6'
+    await mkdir(dir, { recursive: true })
+    const sizes = [
+      ['390x844', MOBILE, traceWithFinger],
+      ['1440x900', DESKTOP, traceWithMouse],
+      ['360x640', { ...MOBILE, viewport: { width: 360, height: 640 } }, traceWithFinger],
+    ]
+    for (const [name, opts, trace] of sizes) {
+      const ctx = await browser.newContext(opts)
+      const page = await ctx.newPage()
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+      await page.goto(`${base}?scene=coupon`)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(1000)
+      await page.screenshot({ path: `${dir}/coupon-${name}.png` })
+      const pts = await contourPoints(page, 30)
+      const t0 = Date.now()
+      await trace(page, pts, 30)
+      await page.waitForSelector('.phase-cut, .phase-finale', { timeout: 3000 }).catch(() => null)
+      ok(await page.locator('.phase-cut, .phase-finale').count(), `[${name}] купон відрізано за ${((Date.now() - t0) / 1000).toFixed(1)} с`)
+      ok(await pageMoved(page) === 0, `[${name}] сторінка не рухалась`)
+      await page.waitForTimeout(450)
+      await page.screenshot({ path: `${dir}/coupon-confetti-${name}.png` })
+      await page.waitForTimeout(1800)
+      await page.screenshot({ path: `${dir}/finale-${name}.png` })
+      ok(await page.locator('.phase-finale').count(), `[${name}] фінал показано`)
+      // фінал і кнопка в межах екрана
+      const b = await page.locator('.f-again').boundingBox()
+      ok(b && b.y + b.height <= opts.viewport.height, `[${name}] «ще раз» на екрані (низ ${Math.round(b.y + b.height)})`)
+      const confettiLeft = await page.locator('.confetti-piece').count()
+      await page.waitForTimeout(1500)
+      ok((await page.locator('.confetti-piece').count()) === 0, `[${name}] конфеті прибирається (${confettiLeft}→0)`)
+      await page.locator('.f-again').click()
+      await page.waitForTimeout(1200)
+      ok((await sceneText(page)).includes('Мадрид'), `[${name}] «ще раз» повертає на «Ніч»`)
+      ok(!(await page.locator('.bed.lifted').count()), `[${name}] подушка знову опущена`)
+      ok(errors.length === 0, `[${name}] без помилок ${errors.join('; ')}`)
+      await ctx.close()
+    }
+    // «ріж за мене» на купоні
+    {
+      const ctx = await browser.newContext(MOBILE)
+      const page = await ctx.newPage()
+      await page.goto(`${base}?scene=coupon`)
+      await page.waitForTimeout(5400)
+      await page.locator('.btn-auto').click()
+      await page.waitForSelector('.phase-finale', { timeout: 5000 }).catch(() => null)
+      ok(await page.locator('.phase-finale').count(), '«ріж за мене» на купоні працює')
+      await ctx.close()
+    }
+    // прямий вхід ?scene=finale
+    {
+      const ctx = await browser.newContext(MOBILE)
+      const page = await ctx.newPage()
+      await page.goto(`${base}?scene=finale`)
+      await page.waitForTimeout(1000)
+      ok(await page.locator('.phase-finale').count(), '?scene=finale відкриває фінал')
+      await ctx.close()
+    }
+  },
+
   async garland(browser, base) {
     const dir = 'screenshots/stage5'
     await mkdir(dir, { recursive: true })
