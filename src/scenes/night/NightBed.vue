@@ -3,6 +3,7 @@ import { computed, ref, useId } from 'vue'
 import { content } from '../../content'
 import { store } from '../../store'
 import { roughenPath } from '../../lib/paper'
+import { sound } from '../../lib/sound'
 import SvgGrain from '../../components/SvgGrain.vue'
 
 const emit = defineEmits<{ lift: []; fly: []; open: [] }>()
@@ -96,6 +97,7 @@ function lift(): void {
   dragging.value = false
   dragY.value = 0
   store.pillowLifted = true
+  sound.rustle()
   emit('lift')
 }
 

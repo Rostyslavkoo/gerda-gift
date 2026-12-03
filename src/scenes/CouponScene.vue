@@ -4,6 +4,7 @@ import { content } from '../content'
 import { store, go, restart, debug } from '../store'
 import { createCutter, type Cutter } from '../lib/cutter'
 import { confetti } from '../lib/confetti'
+import { sound } from '../lib/sound'
 import { handcutClip } from '../lib/paper'
 import { typo } from '../lib/typo'
 import PaperButton from '../components/PaperButton.vue'
@@ -53,9 +54,13 @@ const later = (ms: number, fn: () => void): void => {
 
 function onCutDone(): void {
   phase.value = 'cut'
+  sound.pop()
   go('finale')
   if (sceneEl.value) confetti(sceneEl.value, { count: 60, spread: 700 })
-  later(900, () => (phase.value = 'finale'))
+  later(900, () => {
+    phase.value = 'finale'
+    sound.chime()
+  })
 }
 
 onMounted(() => {
@@ -71,6 +76,7 @@ onMounted(() => {
     threshold: 0.9,
     debug,
     shavingsParent: sceneEl.value ?? undefined,
+    onSnip: () => sound.snip(),
     onDone: onCutDone,
   })
   later(5000, () => (showAuto.value = true))

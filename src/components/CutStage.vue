@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import type { Memory, ShapeId } from '../content'
 import { SHAPES } from '../lib/shapes'
 import { createCutter, type Cutter } from '../lib/cutter'
+import { sound } from '../lib/sound'
 import ShapePhoto from './ShapePhoto.vue'
 import SvgGrain from './SvgGrain.vue'
 
@@ -43,13 +44,18 @@ onMounted(() => {
     threshold: 0.9,
     debug: props.debug,
     shavingsParent: stageEl.value ?? undefined,
-    onSnip: (pt) => emit('snip', pt),
+    onSnip: (pt) => {
+      sound.snip()
+      emit('snip', pt)
+    },
     onDone: () => {
       state.value = 'cut'
+      sound.pop()
       emit('cut')
       later(120, () => (state.value = 'lifted'))
       later(520, () => {
         state.value = 'flipped'
+        sound.rustle()
         emit('flip')
       })
       later(520 + 820, () => emit('revealed'))

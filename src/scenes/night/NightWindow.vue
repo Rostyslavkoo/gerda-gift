@@ -192,8 +192,23 @@ const tiles = [336, 346, 356]
         <rect v-for="(w, i) in litWins" :key="`l${i}`" :x="w.x" :y="w.y" width="4" height="6" />
       </g>
 
-      <!-- місце для Миколая на дахах (етап 7) -->
-      <slot name="roof" />
+      <!-- пасхалка: святий Миколай іде за ближніми дахами (раз на ~90 с, за 45 с) -->
+      <g class="mykolai-walk">
+        <g class="mykolai-bob" fill="#0d1230">
+          <!-- мішок за спиною -->
+          <ellipse cx="-8.5" cy="-19" rx="6" ry="7.5" transform="rotate(-14 -8.5 -19)" />
+          <path d="M-6 -25 Q-3 -28 -1 -25" stroke="#0d1230" stroke-width="1.4" fill="none" />
+          <!-- ряса -->
+          <path d="M-6.5 0 L-4.6 -21.5 Q0 -24 4.6 -21.5 L6.8 0 Z" />
+          <!-- голова, борода, митра -->
+          <circle cx="0.4" cy="-25" r="3.4" />
+          <path d="M-2.2 -25 Q0.6 -17.5 3.8 -24.4 Z" />
+          <path d="M-3.4 -27.2 L-3 -33.8 L0.4 -37.6 L3.8 -33.8 L4.2 -27.2 Z" />
+          <!-- рука й посох із завитком -->
+          <path d="M3 -18 L8.4 -20" stroke="#0d1230" stroke-width="2" stroke-linecap="round" />
+          <path d="M9 2 V-30 C9 -35.5 14.6 -35.5 14.6 -31.6 C14.6 -29.4 12.4 -28.8 11.4 -30.2" stroke="#0d1230" stroke-width="1.3" fill="none" stroke-linecap="round" />
+        </g>
+      </g>
 
       <g :filter="url(ids.layerShadow)">
         <path :d="near" fill="#151c3a" />
@@ -234,6 +249,30 @@ const tiles = [336, 346, 356]
 @keyframes twinkle {
   from { opacity: 0.4; }
   to { opacity: 1; }
+}
+/* Миколай: ~11% висоти вікна (≈40 од.), ноги за ближніми дахами */
+.mykolai-walk {
+  transform: translate(-30px, 318px);
+  animation: mykolai-walk 90s linear infinite;
+  animation-delay: -2s;
+}
+@keyframes mykolai-walk {
+  0% { transform: translate(-30px, 318px); }
+  50% { transform: translate(330px, 318px); }
+  50.01%, 100% { transform: translate(-30px, 318px); }
+}
+.mykolai-bob {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: mykolai-bob 0.7s ease-in-out infinite alternate;
+}
+@keyframes mykolai-bob {
+  from { transform: translateY(0) rotate(-2.5deg); }
+  to { transform: translateY(-1.4px) rotate(2.5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mykolai-walk { display: none; }
+  .star { animation: none; opacity: 0.85; }
 }
 .window-line {
   font-family: var(--font-hand);

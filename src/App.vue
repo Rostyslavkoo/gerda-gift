@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type Component } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch, type Component } from 'vue'
 import { store, type SceneId } from './store'
 import TeaserScene from './scenes/TeaserScene.vue'
 import NightScene from './scenes/NightScene.vue'
@@ -8,6 +8,9 @@ import CutScene from './scenes/CutScene.vue'
 import GarlandScene from './scenes/GarlandScene.vue'
 import CouponScene from './scenes/CouponScene.vue'
 import Lightbox from './components/Lightbox.vue'
+import SnowLayer from './components/SnowLayer.vue'
+import SoundToggle from './components/SoundToggle.vue'
+import { sound } from './lib/sound'
 
 // «Купон» і «Фінал» — одна сцена, тож ключ однаковий і вона не перемонтовується.
 const SCENE_MAP: Record<SceneId, { key: string; comp: Component }> = {
@@ -21,11 +24,34 @@ const SCENE_MAP: Record<SceneId, { key: string; comp: Component }> = {
 }
 
 const current = computed(() => SCENE_MAP[store.scene])
+
+// Звук: AudioContext дозволений лише після жесту (iOS) — перший тап/клавіша його вмикає.
+const GESTURES = ['pointerup', 'click', 'keydown'] as const
+function onFirstGesture(): void {
+  sound.setEnabled(store.soundOn)
+  sound.unlock()
+  GESTURES.forEach((g) => window.removeEventListener(g, onFirstGesture, true))
+}
+const onVisibility = (): void => sound.setHidden(document.hidden)
+onMounted(() => {
+  GESTURES.forEach((g) => window.addEventListener(g, onFirstGesture, true))
+  document.addEventListener('visibilitychange', onVisibility)
+})
+onBeforeUnmount(() => {
+  GESTURES.forEach((g) => window.removeEventListener(g, onFirstGesture, true))
+  document.removeEventListener('visibilitychange', onVisibility)
+})
+watch(
+  () => store.soundOn,
+  (on) => sound.setEnabled(on),
+)
 </script>
 
 <template>
   <Transition name="scene">
     <component :is="current.comp" :key="`${current.key}-${store.run}`" />
   </Transition>
+  <SnowLayer />
+  <SoundToggle />
   <Lightbox />
 </template>

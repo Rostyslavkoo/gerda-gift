@@ -57,7 +57,138 @@ async function traceWithMouse(page, pts, stepMs, onHalf) {
   await page.mouse.up()
 }
 
+// лічильник AudioContext / осциляторів — щоб перевірити звук без навушників
+const AUDIO_PROBE = () => {
+  const AC = window.AudioContext
+  window.__audio = { contexts: 0, osc: 0, ctx: null }
+  const origOsc = AC.prototype.createOscillator
+  AC.prototype.createOscillator = function () {
+    window.__audio.osc++
+    window.__audio.ctx = this
+    return origOsc.call(this)
+  }
+  const origResume = AC.prototype.resume
+  AC.prototype.resume = function () {
+    window.__audio.ctx = this
+    return origResume.call(this)
+  }
+  window.AudioContext = new Proxy(AC, {
+    construct(target, args) {
+      window.__audio.contexts++
+      const c = new target(...args)
+      window.__audio.ctx = c
+      return c
+    },
+  })
+}
+
 const scenarios = {
+  async atmosphere(browser, base) {
+    const dir = 'screenshots/stage7'
+    await mkdir(dir, { recursive: true })
+
+    // звук: лише після жесту; кнопка вимикає; вибір запам'ятовується
+    {
+      const ctx = await browser.newContext(MOBILE)
+      await ctx.addInitScript(AUDIO_PROBE)
+      const page = await ctx.newPage()
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      await page.goto(`${base}?scene=night`)
+      await page.waitForTimeout(1200)
+      let a = await page.evaluate(() => ({ c: window.__audio.contexts, o: window.__audio.osc }))
+      ok(a.c === 0, `до жесту AudioContext не створюється (${a.c})`)
+      const p = await centerOf(page, '.pillow-hit')
+      await page.touchscreen.tap(p.x, p.y)
+      await page.waitForTimeout(1500)
+      a = await page.evaluate(() => ({ c: window.__audio.contexts, o: window.__audio.osc, s: window.__audio.ctx?.state }))
+      ok(a.c === 1 && a.o > 6, `після тапу грає скринька (ctx ${a.s}, осциляторів ${a.o})`)
+      await page.locator('.sound-toggle').click()
+      await page.waitForTimeout(300)
+      const o1 = await page.evaluate(() => window.__audio.osc)
+      await page.waitForTimeout(1500)
+      const o2 = await page.evaluate(() => window.__audio.osc)
+      ok(o1 === o2, `кнопка вимикає музику (осц. ${o1}→${o2})`)
+      const saved = await page.evaluate(() => localStorage.getItem('gerda.sound'))
+      ok(saved === 'off', `вибір збережено (${saved})`)
+      await page.reload()
+      await page.waitForTimeout(900)
+      const pressed = await page.locator('.sound-toggle').getAttribute('aria-pressed')
+      ok(pressed === 'false', `після перезавантаження звук вимкнено (aria-pressed=${pressed})`)
+      const p2 = await centerOf(page, '.pillow-hit')
+      await page.touchscreen.tap(p2.x, p2.y)
+      await page.waitForTimeout(1200)
+      const o3 = await page.evaluate(() => window.__audio.osc)
+      ok(o3 === 0, `з вимкненим звуком тап нічого не грає (${o3})`)
+      await page.screenshot({ path: `${dir}/night-sound-off-390x844.png` })
+      ok(errors.length === 0, `звук без помилок ${errors.join('; ')}`)
+      await ctx.close()
+    }
+
+    // Миколай на дахах: перемотуємо анімацію на середину проходу
+    for (const [name, opts] of [['390x844', MOBILE], ['1440x900', DESKTOP]]) {
+      const ctx = await browser.newContext(opts)
+      const page = await ctx.newPage()
+      await page.goto(`${base}?scene=night`)
+      await page.waitForTimeout(1000)
+      await page.evaluate(() => {
+        for (const an of document.getAnimations()) if (an.animationName.startsWith('mykolai-walk')) an.currentTime = 22000
+      })
+      await page.waitForTimeout(100)
+      const box = await page.locator('.window-wrap').boundingBox()
+      await page.screenshot({ path: `${dir}/mykolai-${name}.png`, clip: { x: box.x, y: box.y + box.height * 0.55, width: box.width, height: box.height * 0.45 } })
+      await page.screenshot({ path: `${dir}/night-${name}.png` })
+      await ctx.close()
+    }
+
+    // prefers-reduced-motion
+    {
+      const ctx = await browser.newContext({ ...MOBILE, reducedMotion: 'reduce' })
+      const page = await ctx.newPage()
+      await page.goto(`${base}?scene=night`)
+      await page.waitForTimeout(1000)
+      const r = await page.evaluate(() => ({
+        flakes: document.querySelectorAll('.flake').length,
+        flakeAnim: getComputedStyle(document.querySelector('.flake')).animationName,
+        flagAnim: getComputedStyle(document.querySelector('.flag')).animationName,
+        santa: getComputedStyle(document.querySelector('.mykolai-walk')).display,
+        sceneT: getComputedStyle(document.documentElement).getPropertyValue('--t-scene').trim(),
+      }))
+      ok(r.flakes === 6 && r.flakeAnim === 'none', `reduced-motion: 6 статичних сніжинок (${r.flakes}, ${r.flakeAnim})`)
+      ok(r.flagAnim === 'none', 'reduced-motion: прапорці не гойдаються')
+      ok(r.santa === 'none', 'reduced-motion: Миколай не ходить')
+      ok(['200ms', '.2s', '0.2s'].includes(r.sceneT), `reduced-motion: переходи ${r.sceneT}`)
+      await page.screenshot({ path: `${dir}/reduced-night-390x844.png` })
+      await page.goto(`${base}?scene=cut&m=0`)
+      await page.waitForTimeout(800)
+      await page.locator('.stage-box').focus()
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(2600)
+      const backTf = await page.locator('.face.back').evaluate((el) => [getComputedStyle(el).transform, getComputedStyle(el).opacity])
+      ok(backTf[0] === 'none' && backTf[1] === '1', `reduced-motion: переворот → crossfade (${backTf.join(', ')})`)
+      await ctx.close()
+    }
+
+    // тизер (debug: відлік 10 с) → «Ніч»
+    for (const [name, opts] of [['390x844', MOBILE], ['1440x900', DESKTOP]]) {
+      const ctx = await browser.newContext(opts)
+      const page = await ctx.newPage()
+      await page.goto(`${base}?scene=teaser&debug=1`)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(1300)
+      const t1 = await page.locator('.countdown').innerText()
+      await page.screenshot({ path: `${dir}/teaser-${name}.png` })
+      if (name === '390x844') {
+        await page.waitForTimeout(2000)
+        const t2 = await page.locator('.countdown').innerText()
+        ok(t1 !== t2, `тизер: відлік іде (${t1.replace(/\n/g, '')} → ${t2.replace(/\n/g, '')})`)
+        await page.waitForTimeout(8500)
+        ok((await sceneText(page)).includes('Мадрид'), 'тизер: коли час настає — «Ніч»')
+      }
+      await ctx.close()
+    }
+  },
+
   async coupon(browser, base) {
     const dir = 'screenshots/stage6'
     await mkdir(dir, { recursive: true })

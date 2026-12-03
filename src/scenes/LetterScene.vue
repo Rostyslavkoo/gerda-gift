@@ -4,6 +4,7 @@ import { content } from '../content'
 import { go } from '../store'
 import { handcutClip } from '../lib/paper'
 import { typo } from '../lib/typo'
+import { sound } from '../lib/sound'
 import PaperButton from '../components/PaperButton.vue'
 import WashiTape from '../components/WashiTape.vue'
 import PaperStar from '../components/PaperStar.vue'
@@ -94,7 +95,10 @@ onMounted(() => {
     showCard()
     return
   }
-  later(300, () => (phase.value = 'open'))
+  later(300, () => {
+    phase.value = 'open'
+    sound.rustle()
+  })
   later(300 + 300, () => (flapUnder.value = true))
   later(300 + 600, () => (phase.value = 'slide'))
   later(300 + 600 + 700, showCard)
