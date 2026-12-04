@@ -76,11 +76,23 @@ watch(
 
 // аркуш може лежати в перспективі (CSS 3D): палець → координати паперу через гомографію за 4 кутами
 const corners = ref<HTMLElement[]>([])
+// кути кешуються: читати getBoundingClientRect на кожен рух пальця — це перерахунок розкладки
+// всієї сцени щоразу (головна причина лагів різання). Поки палець ріже, аркуш нерухомий.
+let cornerCache: { x: number; y: number }[] | null = null
+let cornerAt = 0
+const resetCorners = (): void => {
+  cornerCache = null
+}
 function toLocal(cx: number, cy: number): P2 {
-  const c = corners.value.map((el) => {
-    const r = el.getBoundingClientRect()
-    return { x: r.left, y: r.top }
-  })
+  const now = performance.now()
+  if (!cornerCache || (!pressing && now - cornerAt > 400)) {
+    cornerCache = corners.value.map((el) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.left, y: r.top }
+    })
+    cornerAt = now
+  }
+  const c = cornerCache
   if (c.length !== 4) {
     const r = overlay.value?.getBoundingClientRect()
     if (!r) return { x: 0, y: 0 }
@@ -90,6 +102,16 @@ function toLocal(cx: number, cy: number): P2 {
   return { x: u.x * 300, y: u.y * 300 }
 }
 
+let pressing = false
+let lastP = -1
+const onPress = (): void => {
+  resetCorners()
+  pressing = true
+}
+const onRelease = (): void => {
+  pressing = false
+}
+
 let cutter: Cutter | null = null
 const timers: number[] = []
 const later = (ms: number, fn: () => void): void => {
@@ -97,6 +119,11 @@ const later = (ms: number, fn: () => void): void => {
 }
 
 onMounted(() => {
+  // capture на window: спрацьовує раніше за обробник різалки
+  window.addEventListener('pointerdown', onPress, true)
+  window.addEventListener('pointerup', onRelease, true)
+  window.addEventListener('pointercancel', onRelease, true)
+  window.addEventListener('resize', resetCorners)
   if (!overlay.value) return
   cutter = createCutter({
     svg: overlay.value,
@@ -108,7 +135,13 @@ onMounted(() => {
     debug: props.debug,
     shavingsParent: stageEl.value ?? undefined,
     toLocal,
-    onProgress: (p) => stageEl.value?.style.setProperty('--p', p.toFixed(3)),
+    // прогрес сходинками по 5%: інакше стилі всього шматка з фото перераховувались на кожен рух
+    onProgress: (p) => {
+      const q = Math.round(p * 20) / 20
+      if (q === lastP) return
+      lastP = q
+      stageEl.value?.style.setProperty('--p', q.toFixed(2))
+    },
     onSnip: (pt) => {
       sound.snip()
       emit('snip', pt)
@@ -133,6 +166,10 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', onPress, true)
+  window.removeEventListener('pointerup', onRelease, true)
+  window.removeEventListener('pointercancel', onRelease, true)
+  window.removeEventListener('resize', resetCorners)
   alive = false
   drop3d()
   cutter?.destroy()

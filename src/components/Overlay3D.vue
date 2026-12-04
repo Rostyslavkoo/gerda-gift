@@ -2,7 +2,7 @@
 // 3D-шар над сценами: паперові сніжинки й конфеті (three.js). Без WebGL лишається 2D SnowLayer.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { store } from '../store'
-import { can3D, withTimeout } from '../lib/webgl'
+import { canDecor3D, withTimeout } from '../lib/webgl'
 import { setOverlay, setSnowDim3d, fx3d } from '../lib/fx3d'
 import type { Overlay3D } from '../lib/three/overlay3d'
 
@@ -22,7 +22,7 @@ const onLost = (e: Event): void => {
 }
 
 onMounted(async () => {
-  if (!can3D() || !el.value) return
+  if (!canDecor3D() || !el.value) return
   try {
     const { mountOverlay } = await withTimeout(import('../lib/three/overlay3d'), 8000)
     if (!alive || !el.value) return

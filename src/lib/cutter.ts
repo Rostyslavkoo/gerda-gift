@@ -177,6 +177,7 @@ export function createCutter(o: CutterOptions): Cutter {
   placeScissors()
 
   // клацання лез у rAF
+  let lastOpen = ''
   const tick = (t: number): void => {
     const target = cutting || autoRunning ? 0 : 1
     if (Math.abs(lift - target) > 0.01) {
@@ -185,8 +186,13 @@ export function createCutter(o: CutterOptions): Cutter {
     }
     const active = (cutting || autoRunning) && t - lastMoveAt < 140
     const open = active ? 5 + 5 * Math.sin(t / 45) : 4
-    bladeA.setAttribute('transform', `rotate(${(-open).toFixed(2)} -30 0)`)
-    bladeB.setAttribute('transform', `rotate(${open.toFixed(2)} -30 0)`)
+    // пишемо лише зміни: кожен запис перемальовує ножиці разом із розмитою тінню
+    const os = open.toFixed(1)
+    if (os !== lastOpen) {
+      lastOpen = os
+      bladeA.setAttribute("transform", `rotate(${(-open).toFixed(1)} -30 0)`)
+      bladeB.setAttribute('transform', `rotate(${os} -30 0)`)
+    }
     raf = requestAnimationFrame(tick)
   }
   raf = requestAnimationFrame(tick)
@@ -206,6 +212,7 @@ export function createCutter(o: CutterOptions): Cutter {
 
   // ── стружка ────────────────────────────────────────
   const shavingsParent = o.shavingsParent ?? (svg.parentElement as HTMLElement | null)
+  let svgSize: { w: number; h: number } | null = null
   const spawnShavings = (p: Pt): void => {
     if (!shavingsParent) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -213,8 +220,10 @@ export function createCutter(o: CutterOptions): Cutter {
     let py: number
     if (shavingsParent === svg.parentElement) {
       // у власних (можливо, нахилених у 3D) координатах батька: svg займає його повністю
-      px = ((p.x - vb.x) / vb.width) * svg.clientWidth
-      py = ((p.y - vb.y) / vb.height) * svg.clientHeight
+      // розмір svg кешується на натисканні: читати clientWidth після змін DOM — перерахунок розкладки
+      svgSize ??= { w: svg.clientWidth, h: svg.clientHeight }
+      px = ((p.x - vb.x) / vb.width) * svgSize.w
+      py = ((p.y - vb.y) / vb.height) * svgSize.h
     } else {
       const svgRect = svg.getBoundingClientRect()
       const parentRect = shavingsParent.getBoundingClientRect()
@@ -321,6 +330,7 @@ export function createCutter(o: CutterOptions): Cutter {
       /* ignore */
     }
     cutting = true
+    svgSize = null
     root.classList.add('is-active')
     const p = toVB(e)
     moveScissorsTo(p)

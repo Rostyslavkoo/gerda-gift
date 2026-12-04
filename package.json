@@ -10,7 +10,8 @@
     "shots": "node scripts/shots.mjs",
     "photos": "node scripts/photos.mjs",
     "qr": "node scripts/qr.mjs",
-    "stickers": "node scripts/stickers.mjs"
+    "stickers": "node scripts/stickers.mjs",
+    "phone": "vite build && vite preview --host"
   },
   "dependencies": {
     "@fontsource/amatic-sc": "^5.3.0",

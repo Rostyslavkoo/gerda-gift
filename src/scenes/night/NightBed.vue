@@ -248,6 +248,11 @@ function onEnvKey(e: KeyboardEvent): void {
       </g>
     </svg>
 
+    <!-- «дихання» подушки окремим шаром: анімується весь шар (на відеокарті), а не вміст SVG із тінню -->
+    <svg v-if="!touched" class="layer ring" viewBox="0 0 400 300" aria-hidden="true">
+      <path :d="PILLOW" fill="none" stroke="var(--gold)" stroke-width="4" />
+    </svg>
+
     <!-- pillow -->
     <svg class="layer pillow" :style="pillowStyle" viewBox="0 0 400 300">
       <defs>
@@ -259,7 +264,6 @@ function onEnvKey(e: KeyboardEvent): void {
           <stop offset="1" stop-color="#d9c6a4" stop-opacity=".75" />
         </radialGradient>
       </defs>
-      <path v-if="!touched" class="ring" :d="PILLOW" fill="none" stroke="var(--gold)" stroke-width="4" />
       <g
         class="pillow-hit"
         role="button"
@@ -346,8 +350,7 @@ function onEnvKey(e: KeyboardEvent): void {
   stroke-dasharray: 6 5;
 }
 .ring {
-  transform-box: fill-box;
-  transform-origin: center;
+  transform-origin: 50% 53.3%;
   animation: breathe 2.4s ease-out infinite;
   opacity: 0;
 }
@@ -375,6 +378,9 @@ function onEnvKey(e: KeyboardEvent): void {
 .lifted .env-body {
   pointer-events: auto;
   cursor: pointer;
+}
+/* ворушиться весь шар конверта: так анімація лишається на відеокарті */
+.lifted:not(.flying) .envelope {
   animation: wiggle 2.2s ease-in-out 700ms infinite;
 }
 .lifted .env-body > * {
@@ -392,8 +398,8 @@ function onEnvKey(e: KeyboardEvent): void {
 }
 @keyframes wiggle {
   0%, 60%, 100% { transform: rotate(0deg) translateY(0); }
-  70% { transform: rotate(-3deg) translateY(-2px); }
-  80% { transform: rotate(2.5deg) translateY(-1px); }
+  70% { transform: rotate(-3deg) translateY(-0.7%); }
+  80% { transform: rotate(2.5deg) translateY(-0.35%); }
   90% { transform: rotate(-1deg) translateY(0); }
 }
 
@@ -403,6 +409,6 @@ function onEnvKey(e: KeyboardEvent): void {
 
 @media (prefers-reduced-motion: reduce) {
   .pillow { transition-duration: 200ms; }
-  .ring, .lifted .env-body { animation: none; }
+  .ring, .lifted:not(.flying) .envelope { animation: none; }
 }
 </style>

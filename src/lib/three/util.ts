@@ -34,12 +34,13 @@ export function createRenderer(canvas: HTMLCanvasElement, o: RendererOptions = {
   const r = new THREE.WebGLRenderer({
     canvas,
     alpha: o.alpha ?? true,
-    antialias: true,
+    // згладжування на екрані з високою щільністю пікселів майже не видно, а коштує дорого
+    antialias: !PHONE,
     premultipliedAlpha: true,
     powerPreference: 'low-power',
     stencil: o.stencil ?? false,
   })
-  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.maxDpr ?? 2, PHONE ? 1.5 : 2))
+  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.maxDpr ?? 2))
   r.setClearColor(0x000000, 0)
   r.outputColorSpace = THREE.SRGBColorSpace
   if (o.shadows) {

@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { can3D, withTimeout } from '../../lib/webgl'
+import { nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { canDecor3D, withTimeout } from '../../lib/webgl'
 import type { Window3D } from '../../lib/three/window3d'
 import { content } from '../../content'
 import { roughenPath } from '../../lib/paper'
 import { mulberry32, range } from '../../lib/rng'
 import SvgGrain from '../../components/SvgGrain.vue'
+import NightSanta from './NightSanta.vue'
+import { LITE } from '../../lib/webgl'
+import { rasterize, type RasterBox } from '../../lib/svgRaster'
 
 const uid = useId()
 const ids = {
@@ -32,7 +35,7 @@ const fallback = (): void => {
   win3d = null
 }
 onMounted(async () => {
-  if (!can3D() || !svgEl.value || !glEl.value) return
+  if (!canDecor3D() || !svgEl.value || !glEl.value) return
   try {
     const { mountWindow3D } = await withTimeout(import('../../lib/three/window3d'), 8000)
     if (!alive || !svgEl.value || !glEl.value) return
@@ -65,6 +68,75 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   alive = false
   win3d?.destroy()
+})
+
+// ── «плаский» режим для телефона ─────────────────────────
+// Анімації всередині SVG (зірки, Миколай) не йдуть на відеокарту: щокадру браузер
+// перемальовував увесь SVG разом із розмитими тінями. Тут статичні шари один раз
+// растеризуються в канваси, а зірки й Миколай — окремі HTML-шари між ними (лише transform/opacity).
+const BOX: RasterBox = { x: -12, y: -12, w: 324, h: 386 }
+const flat = ref(false)
+const backEl = ref<HTMLCanvasElement | null>(null)
+const midEl = ref<HTMLCanvasElement | null>(null)
+const frontEl = ref<HTMLCanvasElement | null>(null)
+const pct = (v: number, o: number, len: number): string => `${(((v - o) / len) * 100).toFixed(3)}%`
+const SVGNS = 'http://www.w3.org/2000/svg'
+
+async function mountFlat(): Promise<void> {
+  const svg = svgEl.value
+  if (!svg) return
+  const defs = svg.querySelector('defs')
+  const layer = (n: string): Element | null => svg.querySelector(`[data-layer="${n}"]`)
+  /** клони шарів у групі з аркою-кліпом */
+  const clipped = (names: string[], drop = ''): Element => {
+    const g = document.createElementNS(SVGNS, 'g')
+    g.setAttribute('clip-path', url(ids.arch))
+    for (const n of names) {
+      const c = layer(n)?.cloneNode(true) as Element | undefined
+      if (!c) continue
+      if (drop) c.querySelectorAll(drop).forEach((e) => e.remove())
+      g.append(c)
+    }
+    return g
+  }
+  const w = svg.getBoundingClientRect().width * 1.08 || 300
+  const scale = Math.min(3, Math.max(1, (w * Math.min(window.devicePixelRatio || 1, 2.5)) / BOX.w))
+  const frame = layer('frame')
+  const [back, mid, front] = await Promise.all([
+    rasterize([clipped(['sky'], '[data-layer="stars"]')], defs, BOX, scale),
+    rasterize([clipped(['far', 'mid'])], defs, BOX, scale),
+    rasterize([clipped(['near']), ...(frame ? [frame] : [])], defs, BOX, scale),
+  ])
+  // рукописний рядок — на небо (у SVG-зображенні веб-шрифти недоступні)
+  const line = content.night.windowLine
+  const ctx = back.getContext('2d')
+  if (line && ctx) {
+    const cs = getComputedStyle(document.documentElement)
+    const font = `17px ${cs.getPropertyValue('--font-hand').trim()}`
+    await document.fonts.load(font).catch(() => [])
+    ctx.save()
+    ctx.scale(scale, scale)
+    ctx.translate(38 - BOX.x, 136 - BOX.y)
+    ctx.rotate((-4 * Math.PI) / 180)
+    ctx.globalAlpha = 0.8
+    ctx.fillStyle = cs.getPropertyValue('--paper').trim()
+    ctx.font = font
+    ctx.fillText(line, 0, 0)
+    ctx.restore()
+  }
+  if (!alive) return
+  flat.value = true
+  await nextTick()
+  for (const [el, src] of [[backEl.value, back], [midEl.value, mid], [frontEl.value, front]] as const) {
+    if (!el) continue
+    el.width = src.width
+    el.height = src.height
+    el.getContext('2d')?.drawImage(src, 0, 0)
+  }
+}
+onMounted(() => {
+  if (!LITE || canDecor3D()) return
+  mountFlat().catch((e) => console.warn('[gerda] пласке вікно не вдалося, лишаю SVG', e))
 })
 
 const ARCH = 'M28 352 V150 A122 122 0 0 1 272 150 V352 Z'
@@ -173,8 +245,33 @@ const tiles = [336, 346, 356]
 </script>
 
 <template>
-  <div class="window-box" :class="{ is3d }">
+  <div class="window-box" :class="{ is3d, flat }">
   <canvas ref="glEl" class="window-gl" aria-hidden="true" />
+  <div v-if="flat" class="flat-win" aria-hidden="true">
+    <canvas ref="backEl" class="fl" />
+    <span
+      v-for="(s, i) in stars"
+      :key="i"
+      class="fl-star"
+      :style="{
+        left: pct(s.x - s.s, BOX.x, BOX.w),
+        top: pct(s.y - s.s, BOX.y, BOX.h),
+        width: pct(BOX.x + s.s * 2, BOX.x, BOX.w),
+        transform: `rotate(${s.rot.toFixed(0)}deg)`,
+        animationDuration: `${s.dur.toFixed(2)}s`,
+        animationDelay: `${s.delay.toFixed(2)}s`,
+      }"
+    >
+      <svg viewBox="-1 -1 2 2"><path :d="STAR5" fill="var(--paper)" /></svg>
+    </span>
+    <canvas ref="midEl" class="fl" />
+    <div class="fl-lane">
+      <div class="fl-santa" :style="{ left: pct(-46, BOX.x, BOX.w), top: pct(278, BOX.y, BOX.h), width: pct(BOX.x + 32, BOX.x, BOX.w) }">
+        <svg class="fl-bob" viewBox="-16 -40 32 44"><NightSanta /></svg>
+      </div>
+    </div>
+    <canvas ref="frontEl" class="fl" />
+  </div>
   <svg ref="svgEl" class="window" viewBox="0 0 300 360" aria-hidden="true">
     <defs>
       <clipPath :id="ids.arch"><path :d="ARCH" /></clipPath>
@@ -249,20 +346,7 @@ const tiles = [336, 346, 356]
 
       <!-- пасхалка: святий Миколай іде за ближніми дахами (раз на ~90 с, за 45 с) -->
       <g class="mykolai-walk" data-layer="santa">
-        <g class="mykolai-bob" fill="#0d1230">
-          <!-- мішок за спиною -->
-          <ellipse cx="-8.5" cy="-19" rx="6" ry="7.5" transform="rotate(-14 -8.5 -19)" />
-          <path d="M-6 -25 Q-3 -28 -1 -25" stroke="#0d1230" stroke-width="1.4" fill="none" />
-          <!-- ряса -->
-          <path d="M-6.5 0 L-4.6 -21.5 Q0 -24 4.6 -21.5 L6.8 0 Z" />
-          <!-- голова, борода, митра -->
-          <circle cx="0.4" cy="-25" r="3.4" />
-          <path d="M-2.2 -25 Q0.6 -17.5 3.8 -24.4 Z" />
-          <path d="M-3.4 -27.2 L-3 -33.8 L0.4 -37.6 L3.8 -33.8 L4.2 -27.2 Z" />
-          <!-- рука й посох із завитком -->
-          <path d="M3 -18 L8.4 -20" stroke="#0d1230" stroke-width="2" stroke-linecap="round" />
-          <path d="M9 2 V-30 C9 -35.5 14.6 -35.5 14.6 -31.6 C14.6 -29.4 12.4 -28.8 11.4 -30.2" stroke="#0d1230" stroke-width="1.3" fill="none" stroke-linecap="round" />
-        </g>
+        <g class="mykolai-bob" fill="#0d1230"><NightSanta /></g>
       </g>
 
       <g data-layer="near">
@@ -319,6 +403,65 @@ const tiles = [336, 346, 356]
 .is3d .window {
   opacity: 0;
   transition: opacity 0.6s ease;
+}
+.flat .window {
+  visibility: hidden;
+}
+.flat .window * {
+  animation: none !important;
+}
+.flat-win {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 108%;
+  aspect-ratio: 324 / 386;
+  margin: -4% 0 0 -4%;
+  pointer-events: none;
+}
+.fl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.fl-star {
+  position: absolute;
+  aspect-ratio: 1;
+  animation: twinkle 3s ease-in-out infinite alternate;
+}
+.fl-star svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Миколай ходить лише в межах арки (x 28…272) */
+.fl-lane {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 12.35% 0 12.35%);
+}
+.fl-santa {
+  position: absolute;
+  aspect-ratio: 32 / 44;
+  animation: fl-walk 90s linear -2s infinite;
+}
+@keyframes fl-walk {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(1125%); }
+  50.01%, 100% { transform: translateX(0); }
+}
+.fl-bob {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 100%;
+  animation: mykolai-bob 0.7s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fl-santa { display: none; }
+  .fl-star { animation: none; opacity: 0.85; }
 }
 .window {
   width: 100%;

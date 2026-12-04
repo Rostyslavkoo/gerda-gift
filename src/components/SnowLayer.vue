@@ -6,7 +6,7 @@ import { mulberry32, range } from '../lib/rng'
 
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const wide = window.matchMedia('(min-width: 768px)').matches
-const count = reduce ? 6 : wide ? 22 : 14
+const count = reduce ? 6 : wide ? 22 : 9
 
 const variants = ref<string[]>([])
 onMounted(() => {

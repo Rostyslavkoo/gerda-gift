@@ -1,7 +1,7 @@
 // 3D-шматок на сцені різання: справжня паперова фігурка з товщиною.
 // Після вирізання відклеюється від аркуша, піднімається з тінню, перевертається (фото на звороті)
 // і злітає на гірлянду. Канвас більший за сцену, тож шматок може вилітати за її межі.
-import { THREE, createRenderer, fitCamera, destroyRenderer, disposeTree, canvasTexture, loadImage, shapesFromPath } from './util'
+import { THREE, frameGate, createRenderer, fitCamera, destroyRenderer, disposeTree, canvasTexture, loadImage, shapesFromPath } from './util'
 import { grain, paperShape, photoInShape } from './paperTex'
 import { SHAPES } from '../shapes'
 import type { Memory, ShapeId } from '../../content'
@@ -23,7 +23,8 @@ export interface Cut3D {
   destroy(): void
 }
 
-const TEX = 512
+// роздільність текстури шматка: на телефоні він займає ~1000 фізичних пікселів, 512 давало «мило»
+const TEX = 1024
 const K = TEX / 300
 const THICK = 2.6
 const BORDER = 9 // кремовий бортик навколо фото на звороті
@@ -102,7 +103,7 @@ export async function mountCut3D(o: Cut3DOptions): Promise<Cut3D> {
   const paper2 = cs.getPropertyValue('--paper-2').trim() || '#efe3cc'
   const g = await grain()
 
-  const renderer = createRenderer(canvas, { alpha: true, maxDpr: 1.5 })
+  const renderer = createRenderer(canvas, { alpha: true, maxDpr: 2 })
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(28, 1, 1, 10000)
   // калібровано: лице, повернуте до камери, має колір як HTML-папір (ambient + dir·cos ≈ π)
@@ -201,12 +202,15 @@ export async function mountCut3D(o: Cut3DOptions): Promise<Cut3D> {
   const inOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
   let rendered = false
+  // після перевороту шматок лише ледь «дихає»: на телефоні досить 30 кадрів
+  const gate = frameGate()
   renderer.setAnimationLoop((t: number) => {
     if (!tCut) {
       if (!rendered) renderer.render(scene, camera)
       rendered = true
       return
     }
+    if (tFlip && t - tFlip > 1400 && !tFly && !gate(t)) return
     const s = t / 1000
     const L = tLift ? backOut(clamp01((t - tLift) / 450)) : 0
     const peel = tLift ? Math.sin(Math.PI * clamp01((t - tLift) / 650)) : 0

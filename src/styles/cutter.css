@@ -24,6 +24,10 @@
 .cutter.is-active .cutter-start {
   opacity: 0;
 }
+/* пульсація перемальовує весь оверлей — зупиняємо, щойно почали різати */
+.cutter.is-active .cutter-pulse {
+  animation: none;
+}
 .cutter-guide,
 .cutter-scissors {
   transition: opacity 400ms ease;

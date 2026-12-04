@@ -1,7 +1,7 @@
 // 3D-гірлянда: шнурок у просторі (середина провисає до глядача, кінці йдуть углиб),
 // паперові картки з товщиною (фото спереду, плівковий штамп дати ззаду) на прищіпках,
 // теплі лампочки, м'які тіні на стіні. Тап — фото, тягнути — крутити, наведення — картка підіймається.
-import { THREE, createRenderer, fitCamera, destroyRenderer, disposeTree, canvasTexture, loadImage } from './util'
+import { THREE, frameGate, createRenderer, fitCamera, destroyRenderer, disposeTree, canvasTexture, loadImage } from './util'
 import { grain, paperShape } from './paperTex'
 import { SHAPES } from '../shapes'
 import { subscribeParallax } from '../parallax'
@@ -39,7 +39,7 @@ export interface Garland3DOptions {
 }
 
 const ALLOW = 14
-const TEX = 512
+const TEX = 768
 const K = TEX / 300
 const THICK = 2.4
 // стіна позаду (глибина залежить від розміру фігурок — щоб тіні не відлітали надто далеко)
@@ -71,6 +71,7 @@ function drawFront(c: HTMLCanvasElement, m: GarlandMemory3D, paper: string, g: H
     const dw = img.naturalWidth * s
     const dh = img.naturalHeight * s
     const ay = m.focus === 'top' ? 0 : m.focus === 'bottom' ? 1 : 0.5
+    ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) * ay, dw, dh)
     ctx.restore()
   }
@@ -504,8 +505,11 @@ export async function mountGarland3D(o: Garland3DOptions): Promise<Garland3D> {
   const backOut = (t: number): number => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2
   const tmp = new THREE.Vector3()
   let last = performance.now()
+  // на телефоні 30 кадрів, поки ніхто не крутить картку пальцем; під пальцем — повна частота
+  const gate = frameGate()
   renderer.setAnimationLoop((t: number) => {
     if (!laidOut) return
+    if (!drag && !gate(t)) return
     const dt = Math.min(0.05, (t - last) / 1000)
     last = t
     const s = t / 1000

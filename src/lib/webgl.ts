@@ -18,6 +18,18 @@ export function can3D(): boolean {
   return cached
 }
 
+/**
+ * Телефон/планшет: лише «необхідне» 3D (різання, гірлянда). Повноекранний 3D-сніг і 3D-вікно
+ * на телефоні — головне джерело лагів, там їх заміняють легкі 2D-версії. ?full=1 — усе 3D.
+ */
+export const LITE =
+  window.matchMedia('(pointer: coarse)').matches && new URLSearchParams(window.location.search).get('full') !== '1'
+
+/** 3D для декорацій (сніг, вікно): лише не на телефоні. */
+export function canDecor3D(): boolean {
+  return !LITE && can3D()
+}
+
 /** Проміс із таймаутом: якщо 3D-чанк вантажиться задовго — лишаємо 2D. */
 export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, new Promise<T>((_, reject) => window.setTimeout(() => reject(new Error('timeout')), ms))])

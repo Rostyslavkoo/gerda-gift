@@ -81,14 +81,15 @@ const spots: StickerSpot[] = [
           <path d="M120 72 L104 96 L112 96 Z M120 72 L136 96 L128 96 Z" fill="var(--red-deep)" />
           <rect x="112" y="64" width="16" height="14" rx="4" fill="var(--red-deep)" />
         </g>
-        <!-- замок -->
-        <g class="lock">
-          <path class="shackle" d="M107 146 V132 A13 13 0 0 1 133 132 V146" fill="none" stroke="#c99a35" stroke-width="7" stroke-linecap="round" />
-          <rect x="98" y="142" width="44" height="38" rx="7" fill="var(--gold)" stroke="#c99a35" stroke-width="2" />
-          <rect x="102" y="146" width="36" height="6" rx="3" fill="#fff" opacity=".35" />
-          <circle cx="120" cy="160" r="5" fill="var(--ink)" />
-          <path d="M117.5 162 L116 171 H124 L122.5 162 Z" fill="var(--ink)" />
-        </g>
+      </svg>
+      <!-- замок окремим шаром: гойдається весь шар (на відеокарті), коробка з тінню не перемальовується -->
+      <svg class="lock" viewBox="0 0 240 230">
+        <path d="M100 182 H144" stroke="rgba(8,10,28,.3)" stroke-width="4" stroke-linecap="round" />
+        <path class="shackle" d="M107 146 V132 A13 13 0 0 1 133 132 V146" fill="none" stroke="#c99a35" stroke-width="7" stroke-linecap="round" />
+        <rect x="98" y="142" width="44" height="38" rx="7" fill="var(--gold)" stroke="#c99a35" stroke-width="2" />
+        <rect x="102" y="146" width="36" height="6" rx="3" fill="#fff" opacity=".35" />
+        <circle cx="120" cy="160" r="5" fill="var(--ink)" />
+        <path d="M117.5 162 L116 171 H124 L122.5 162 Z" fill="var(--ink)" />
       </svg>
     </div>
 
@@ -155,7 +156,6 @@ const spots: StickerSpot[] = [
     transform 900ms var(--ease-in-paper) 250ms;
 }
 .lid,
-.lock,
 .shackle {
   transform-box: fill-box;
   transition: transform 600ms var(--ease-bounce), opacity 400ms ease;
@@ -164,7 +164,13 @@ const spots: StickerSpot[] = [
   transform-origin: 0% 100%;
 }
 .lock {
-  transform-origin: 50% 0%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  /* точка підвісу — верх дужки (120, 119) */
+  transform-origin: 50% 51.7%;
   animation: lock-swing 3.6s ease-in-out infinite;
 }
 @keyframes lock-swing {

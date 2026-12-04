@@ -64,6 +64,7 @@ export function photoInShape(
   const dw = img.naturalWidth * s
   const dh = img.naturalHeight * s
   const ay = focus === 'top' ? 0 : focus === 'bottom' ? 1 : 0.5
+  ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(img, box.x + (box.w - dw) / 2, box.y + (box.h - dh) * ay, dw, dh)
   ctx.restore()
 }

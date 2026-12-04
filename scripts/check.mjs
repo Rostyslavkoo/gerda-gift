@@ -117,8 +117,14 @@ const scenarios = {
       page.on('pageerror', (e) => errors.push(e.message))
       await page.goto(`${base}?scene=night`)
       await page.waitForTimeout(3500)
-      ok((await page.locator('.window-box.is3d').count()) === 1, `${name}: вікно-діорама в 3D`)
-      ok((await page.locator('.overlay3d.on').count()) === 1 && (await page.locator('.snow').count()) === 0, `${name}: 3D-сніг замість 2D`)
+      if (opts === MOBILE) {
+        // телефон: декоративне 3D вимкнене заради плавності — легке вікно з шарами й 2D-сніг
+        ok((await page.locator('.window-box.flat').count()) === 1, `${name}: легке вікно (растр + шари)`)
+        ok((await page.locator('.overlay3d.on').count()) === 0 && (await page.locator('.snow').count()) === 1, `${name}: 2D-сніг на телефоні`)
+      } else {
+        ok((await page.locator('.window-box.is3d').count()) === 1, `${name}: вікно-діорама в 3D`)
+        ok((await page.locator('.overlay3d.on').count()) === 1 && (await page.locator('.snow').count()) === 0, `${name}: 3D-сніг замість 2D`)
+      }
       await page.screenshot({ path: `${dir}/night-${name}.png` })
       await page.goto(`${base}?scene=garland`)
       await page.waitForTimeout(3000)

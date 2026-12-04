@@ -285,6 +285,10 @@ watch(photos, (list) => list.forEach((src, i) => g3d?.setPhoto(i, src)), { deep:
 .is3d .hang {
   pointer-events: none;
 }
+/* під 3D-гірляндою 2D-фігурки невидимі: не гойдаємо їх даремно */
+.is3d .sway {
+  animation: none;
+}
 .is3d .figure:hover,
 .is3d .figure:active {
   transform: none;
