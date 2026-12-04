@@ -1,3 +1,5 @@
+import { asset } from './lib/asset'
+
 export type ShapeId = 'heart' | 'star' | 'circle' | 'house' | 'mitten' | 'tree'
 
 export interface Memory {
@@ -79,7 +81,8 @@ export const content = {
     last: 'повісити на гірлянду',
   },
 
-  memories,
+  // шляхи до фото з урахуванням підпапки сайту (GitHub Pages)
+  memories: memories.map((m) => ({ ...m, photo: asset(m.photo) })),
 
   garland: {
     title: 'Гірлянда готова',
@@ -116,7 +119,7 @@ export const content = {
     ],
   },
 
-  music: { src: '' },                   // '' → синтезована скринька «Щедрик»; або '/audio/track.mp3'
+  music: { src: asset('') },                   // '' → синтезована скринька «Щедрик»; або '/audio/track.mp3'
 
   ui: {
     soundOn: 'увімкнути звук',

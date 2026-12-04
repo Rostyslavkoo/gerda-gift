@@ -2,6 +2,7 @@
 // Паперові наліпки з Гердою: визирають із-за краю екрана чи предметів. Тап — підстрибує.
 import { ref } from 'vue'
 import { content } from '../content'
+import { asset } from '../lib/asset'
 
 export interface StickerSpot {
   /** номер наліпки, 1…content.stickers (береться по колу) */
@@ -16,7 +17,7 @@ export interface StickerSpot {
 }
 defineProps<{ spots: StickerSpot[] }>()
 
-const src = (n: number): string => `/stickers/${String(((n - 1) % content.stickers) + 1).padStart(2, '0')}.webp`
+const src = (n: number): string => asset(`stickers/${String(((n - 1) % content.stickers) + 1).padStart(2, '0')}.webp`)
 const hopping = ref<Set<number>>(new Set())
 function hop(i: number): void {
   const s = new Set(hopping.value)
