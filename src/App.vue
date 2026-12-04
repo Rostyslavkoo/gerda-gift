@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, watch, type Component } from 'vue'
 import { store, type SceneId } from './store'
 import TeaserScene from './scenes/TeaserScene.vue'
+import GateScene from './scenes/GateScene.vue'
 import NightScene from './scenes/NightScene.vue'
 import LetterScene from './scenes/LetterScene.vue'
 import CutScene from './scenes/CutScene.vue'
@@ -16,6 +17,7 @@ import { sound } from './lib/sound'
 
 // «Купон» і «Фінал» — одна сцена, тож ключ однаковий і вона не перемонтовується.
 const SCENE_MAP: Record<SceneId, { key: string; comp: Component }> = {
+  gate: { key: 'gate', comp: GateScene },
   teaser: { key: 'teaser', comp: TeaserScene },
   night: { key: 'night', comp: NightScene },
   letter: { key: 'letter', comp: LetterScene },

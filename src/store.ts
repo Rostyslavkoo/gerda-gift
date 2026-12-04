@@ -1,7 +1,8 @@
 import { reactive } from 'vue'
 import { content } from './content'
+import { gateOpen } from './lib/gate'
 
-export const SCENES = ['teaser', 'night', 'letter', 'cut', 'garland', 'coupon', 'finale'] as const
+export const SCENES = ['gate', 'teaser', 'night', 'letter', 'cut', 'garland', 'coupon', 'finale'] as const
 export type SceneId = (typeof SCENES)[number]
 
 const isScene = (v: string | null): v is SceneId => v !== null && (SCENES as readonly string[]).includes(v)
@@ -26,6 +27,12 @@ function isLocked(): boolean {
 function initialScene(): SceneId {
   const q = params.get('scene')
   if (isScene(q)) return q
+  if (content.gate.hash && !gateOpen(content.gate.hash)) return 'gate'
+  return afterGate()
+}
+
+/** куди йти після замка: тизер, якщо ще рано, інакше «Ніч» */
+export function afterGate(): SceneId {
   return isLocked() ? 'teaser' : 'night'
 }
 

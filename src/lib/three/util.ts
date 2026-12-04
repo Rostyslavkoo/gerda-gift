@@ -116,9 +116,13 @@ export function disposeTree(root: THREE.Object3D): void {
 }
 
 export function destroyRenderer(r: THREE.WebGLRenderer): void {
+  // Малювання зупиняємо одразу, а контекст звільняємо після переходу між сценами (700 ms):
+  // втрачений контекст браузер малює білим, і канвас, що ще згасає, блимав би білим блоком.
   r.setAnimationLoop(null)
-  r.dispose()
-  r.forceContextLoss()
+  window.setTimeout(() => {
+    r.dispose()
+    r.forceContextLoss()
+  }, 1000)
 }
 
 /** Колір із CSS-змінної (для узгодження з палітрою). */

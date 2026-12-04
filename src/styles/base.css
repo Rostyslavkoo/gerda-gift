@@ -86,6 +86,8 @@ svg {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+  /* clip, а не лише hidden: hidden-контейнер браузер прокручує при фокусі кнопки (сцена «з'їжджала» вбік) */
+  overflow: clip;
   padding: calc(var(--sat) + 16px) calc(var(--sar) + 16px) calc(var(--sab) + 16px) calc(var(--sal) + 16px);
 }
 
