@@ -193,7 +193,7 @@ const scraps = [
               <Transition name="info" mode="out-in">
                 <p v-if="step !== 'revealed'" key="hint" class="hint" :class="{ faded: step === 'cut' }">{{ hint }}</p>
                 <div v-else key="cap" class="caption-box">
-                  <p class="caption">{{ typo(memory.caption) }}</p>
+                  <p class="caption" :class="{ long: memory.caption.length > 46 }">{{ typo(memory.caption) }}</p>
                   <FilmStamp :date="memory.date" />
                 </div>
               </Transition>
@@ -372,6 +372,10 @@ const scraps = [
   font-weight: 700;
   line-height: 1.1;
   color: var(--ink);
+}
+.caption.long {
+  /* довгий підпис дрібніше, щоб із штампом влазив у блок фіксованої висоти */
+  font-size: var(--fs-m);
 }
 .info-enter-active {
   transition: opacity 450ms var(--ease-in-paper), transform 450ms var(--ease-bounce);

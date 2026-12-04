@@ -1,5 +1,8 @@
 // Перевірка взаємодій сцен у Playwright (потрібен свіжий build).
 // node scripts/check.mjs <сценарій>   — сценарії нижче, скриншоти в screenshots/<stage>/
+// кількість спогадів — з content.ts
+const MEM = (readFileSync('src/content.ts', 'utf8').match(/\{ shape: '/g) ?? []).length
+import { readFileSync } from 'node:fs'
 import { preview } from 'vite'
 import { chromium } from 'playwright'
 import { mkdir } from 'node:fs/promises'
@@ -255,7 +258,7 @@ const scenarios = {
         const t2 = await page.locator('.countdown').innerText()
         ok(t1 !== t2, `тизер: відлік іде (${t1.replace(/\n/g, '')} → ${t2.replace(/\n/g, '')})`)
         await page.waitForTimeout(8500)
-        ok((await sceneText(page)).includes('Мадрид'), 'тизер: коли час настає — «Ніч»')
+        ok((await page.locator('.bed').count()) > 0, 'тизер: коли час настає — «Ніч»')
       }
       await ctx.close()
     }
@@ -298,7 +301,7 @@ const scenarios = {
       ok((await page.locator('.confetti-piece').count()) === 0, `[${name}] конфеті прибирається (${confettiLeft}→0)`)
       await page.locator('.f-again').click()
       await page.waitForTimeout(1200)
-      ok((await sceneText(page)).includes('Мадрид'), `[${name}] «ще раз» повертає на «Ніч»`)
+      ok((await page.locator('.bed').count()) > 0, `[${name}] «ще раз» повертає на «Ніч»`)
       ok(!(await page.locator('.bed.lifted').count()), `[${name}] подушка знову опущена`)
       ok(errors.length === 0, `[${name}] без помилок ${errors.join('; ')}`)
       await ctx.close()
@@ -347,7 +350,7 @@ const scenarios = {
       await page.waitForTimeout(1500)
       await page.screenshot({ path: `${dir}/garland-${name}.png` })
       const figs = await page.locator('.figure').count()
-      ok(figs === 5, `[${name}] на гірлянді ${figs} фігурок`)
+      ok(figs === MEM, `[${name}] на гірлянді ${figs} фігурок`)
       // фігурки не виходять за екран і не перекривають кнопку
       const vw = opts.viewport.width
       const btn = await page.locator('.actions button').boundingBox()
@@ -471,7 +474,7 @@ const scenarios = {
     {
       const ctx = await browser.newContext(DESKTOP)
       const page = await ctx.newPage()
-      await page.goto(`${base}?scene=cut&m=4`)
+      await page.goto(`${base}?scene=cut&m=${MEM - 1}`)
       await page.waitForTimeout(900)
       await page.keyboard.press('Tab')
       const focused = await page.evaluate(() => document.activeElement?.className ?? '')
@@ -557,7 +560,7 @@ const scenarios = {
       await page.screenshot({ path: `${dir}/night-envelope-fly-${name}.png` })
       await page.waitForTimeout(1200)
       const t = await sceneText(page)
-      ok(t.includes('Дорога Гердо'), `[${name}] тап по конверту веде в «Лист»`)
+      ok(t.includes('Дорога Герд'), `[${name}] тап по конверту веде в «Лист»`)
       ok(errors.length === 0, `[${name}] без помилок у консолі ${errors.join('; ')}`)
       await ctx.close()
     }

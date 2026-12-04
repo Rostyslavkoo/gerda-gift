@@ -38,6 +38,12 @@ const showAuto = ref(false)
 
 const sceneEl = ref<HTMLElement | null>(null)
 const finaleEl = ref<HTMLElement | null>(null)
+/** скільки підказок уже відкрито */
+const hintsShown = ref(0)
+function nextHint(): void {
+  if (hintsShown.value < F.hints.length) hintsShown.value++
+  sound.rustle()
+}
 const hintEl = ref<HTMLElement | null>(null)
 /** поки фіналу нема, стек зсунутий униз, щоб купон стояв по центру */
 const shift = ref(0)
@@ -99,6 +105,7 @@ function onKey(e: KeyboardEvent): void {
 }
 
 const finaleClip = handcutClip(4100, 1.4)
+const noteClips = [handcutClip(4101, 1.6), handcutClip(4102, 1.6)]
 
 // ── зберегти купон картинкою: готуємо PNG заздалегідь, щоб share() стартував одразу з тапу (iOS) ──
 const mainEl = ref<HTMLElement | null>(null)
@@ -208,7 +215,18 @@ async function saveCoupon(): Promise<void> {
           <h1 class="f-title">{{ F.title }}</h1>
           <p class="f-text">{{ typo(F.text) }}</p>
           <p class="f-sign">{{ F.sign }}</p>
+          <div class="f-hint" aria-live="polite">
+            <Transition name="note" mode="out-in">
+              <p v-if="hintsShown" :key="hintsShown" class="f-note" :style="{ clipPath: noteClips[(hintsShown - 1) % 2] }">
+                <span class="f-note-n">{{ content.ui.counter(hintsShown, F.hints.length) }}</span>
+                {{ typo(F.hints[hintsShown - 1]) }}
+              </p>
+            </Transition>
+          </div>
           <div class="f-actions">
+            <PaperButton v-if="hintsShown < F.hints.length" :seed="63" class="f-hint-btn" @click="nextHint">
+              {{ hintsShown ? F.hintMore : F.hint }}
+            </PaperButton>
             <PaperButton :seed="62" variant="gold" class="f-save" :disabled="saving" @click="saveCoupon">
               <span class="f-save-in">
                 <svg class="f-save-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -433,6 +451,40 @@ async function saveCoupon(): Promise<void> {
   color: var(--paper);
   opacity: 0.9;
 }
+.f-hint {
+  min-height: 0;
+}
+.f-note {
+  position: relative;
+  margin: 6px 0 2px;
+  padding: 8px 16px 9px;
+  max-width: 300px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--fs-m);
+  line-height: 1.15;
+  transform: rotate(-1.5deg);
+}
+.f-note-n {
+  display: block;
+  font-size: 18px;
+  color: var(--red);
+  opacity: 0.85;
+}
+.note-enter-active,
+.note-leave-active {
+  transition:
+    opacity 320ms var(--ease-in-paper),
+    transform 420ms var(--ease-bounce);
+}
+.note-enter-from {
+  opacity: 0;
+  transform: translateY(10px) rotate(3deg) scale(0.92);
+}
+.note-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) rotate(-4deg);
+}
 .f-actions {
   margin-top: 8px;
   display: flex;
@@ -451,6 +503,27 @@ async function saveCoupon(): Promise<void> {
   flex: none;
   width: 1em;
   height: 1em;
+}
+
+/* низькі екрани: фінал із підказкою має влазити без скролу */
+@media (max-height: 720px) {
+  .finale {
+    gap: 2px;
+    padding: 14px 16px 14px;
+  }
+  .f-title {
+    font-size: 42px;
+  }
+  .f-text {
+    font-size: 25px;
+  }
+  .f-note {
+    margin: 4px 0 0;
+    padding: 5px 14px 6px;
+  }
+  .f-actions {
+    margin-top: 4px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
