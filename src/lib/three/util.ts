@@ -12,6 +12,24 @@ export interface RendererOptions {
   stencil?: boolean
 }
 
+/** телефон/планшет: менша щільність пікселів і рідші кадри для фонової анімації */
+export const PHONE = window.matchMedia('(pointer: coarse)').matches
+
+/**
+ * Обмежувач кадрів для фонових циклів: true — малювати цей кадр.
+ * На телефоні 30 fps (сніг, вікно), на десктопі без обмежень.
+ */
+export function frameGate(fps = PHONE ? 30 : 0): (t: number) => boolean {
+  if (!fps) return () => true
+  const step = 1000 / fps - 2
+  let next = 0
+  return (t) => {
+    if (t < next) return false
+    next = t + step
+    return true
+  }
+}
+
 export function createRenderer(canvas: HTMLCanvasElement, o: RendererOptions = {}): THREE.WebGLRenderer {
   const r = new THREE.WebGLRenderer({
     canvas,
@@ -21,7 +39,7 @@ export function createRenderer(canvas: HTMLCanvasElement, o: RendererOptions = {
     powerPreference: 'low-power',
     stencil: o.stencil ?? false,
   })
-  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.maxDpr ?? 2))
+  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.maxDpr ?? 2, PHONE ? 1.5 : 2))
   r.setClearColor(0x000000, 0)
   r.outputColorSpace = THREE.SRGBColorSpace
   if (o.shadows) {

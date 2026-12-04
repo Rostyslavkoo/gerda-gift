@@ -7,6 +7,7 @@ import { handcutClip } from '../lib/paper'
 import { sound } from '../lib/sound'
 import { typo } from '../lib/typo'
 import PaperButton from '../components/PaperButton.vue'
+import Stickers, { type StickerSpot } from '../components/Stickers.vue'
 
 const G = content.gate
 const word = ref('')
@@ -45,6 +46,11 @@ onMounted(() => {
   if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) inputEl.value?.focus()
 })
 onBeforeUnmount(() => timers.forEach((t) => window.clearTimeout(t)))
+const spots: StickerSpot[] = [
+  // приклеєні до коробки: ліворуч унизу й праворуч на кришці
+  { n: 17, at: { left: '-14%', top: '44%' }, w: '44%', rot: -9 },
+  { n: 6, at: { right: '-16%', top: '-6%' }, w: '42%', rot: 8, delay: 550 },
+]
 </script>
 
 <template>
@@ -53,6 +59,7 @@ onBeforeUnmount(() => timers.forEach((t) => window.clearTimeout(t)))
 
     <div :key="tries" class="box-wrap" aria-hidden="true">
       <div class="glow" />
+      <Stickers :spots="spots" />
       <svg class="box" viewBox="0 0 240 230">
         <ellipse cx="120" cy="214" rx="98" ry="10" fill="rgba(8,10,28,.35)" />
         <!-- коробка -->

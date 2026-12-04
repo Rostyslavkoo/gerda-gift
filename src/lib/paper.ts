@@ -55,10 +55,40 @@ export function getGrainUrl(): Promise<string> {
   return grainPromise
 }
 
-/** Ставить `--grain: url(...)` на :root. */
+/**
+ * Те саме зерно, але як чорний шар із прозорістю 1 − g/255: звичайне накладання дає
+ * рівно той самий результат, що й multiply, але без blend-режиму. Blend поверх
+ * 3D-канвасів змушував телефон перескладати весь екран щокадру.
+ */
+async function grainAlpha(url: string): Promise<string> {
+  const img = new Image()
+  img.src = url
+  await img.decode()
+  const c = document.createElement('canvas')
+  c.width = img.naturalWidth
+  c.height = img.naturalHeight
+  const ctx = c.getContext('2d')
+  if (!ctx) return url
+  ctx.drawImage(img, 0, 0)
+  const d = ctx.getImageData(0, 0, c.width, c.height)
+  const px = d.data
+  for (let i = 0; i < px.length; i += 4) {
+    const a = 255 - px[i]!
+    px[i] = 40
+    px[i + 1] = 28
+    px[i + 2] = 18
+    px[i + 3] = a
+  }
+  ctx.putImageData(d, 0, 0)
+  return new Promise((resolve) => c.toBlob((b) => resolve(b ? URL.createObjectURL(b) : c.toDataURL()), 'image/png'))
+}
+
+/** Ставить `--grain: url(...)` на :root (версія з прозорістю, без blend). */
 export async function installGrain(): Promise<void> {
   const url = await getGrainUrl()
-  if (url) document.documentElement.style.setProperty('--grain', `url("${url}")`)
+  if (!url) return
+  const alpha = await grainAlpha(url).catch(() => '')
+  if (alpha) document.documentElement.style.setProperty('--grain', `url("${alpha}")`)
 }
 
 const fmt = (n: number): string => `${Math.round(n * 100) / 100}%`

@@ -27,6 +27,9 @@ export const content = {
   vocative: 'Гердулька',
   unlockAt: null as string | null,      // напр. '2026-12-06T07:00:00+01:00'; null — без тизера
 
+  // паперові наліпки з Гердою (public/stickers/01.webp…, готує npm run stickers); 0 — без наліпок
+  stickers: 20,
+
   // «замок» на подарунку перед усім сайтом. Слово не зберігається, лише його хеш:
   // новий хеш — hashWord(normalizeWord('слово')) з src/lib/gate.ts. hash: '' — без замка
   gate: {

@@ -19,7 +19,7 @@
   pointer-events: none;
   background-image: var(--grain);
   background-size: 256px 256px;
-  mix-blend-mode: multiply;
+  /* без mix-blend-mode: текстура вже темна з прозорістю (див. installGrain) */
   opacity: var(--grain-opacity, 0.42);
   border-radius: inherit;
 }

@@ -6,10 +6,16 @@ import { handcutClip } from '../lib/paper'
 import NightWindow from './night/NightWindow.vue'
 import NightBunting from './night/NightBunting.vue'
 import NightBed from './night/NightBed.vue'
+import Stickers, { type StickerSpot } from '../components/Stickers.vue'
 
 const tagLines = computed(() => (store.pillowLifted ? content.night.tagAfterLift : content.night.tag))
 const tagClip = handcutClip(901, 2.4)
 const flying = ref(false)
+const spots: StickerSpot[] = [
+  // на рамі вікна: унизу ліворуч і збоку праворуч
+  { n: 15, at: { left: '-13%', bottom: '2%' }, w: '33%', rot: -8, delay: 900 },
+  { n: 18, at: { right: '-11%', top: '7%' }, w: '26%', rot: 7, delay: 1300 },
+]
 </script>
 
 <template>
@@ -18,6 +24,7 @@ const flying = ref(false)
 
     <div class="window-wrap">
       <NightWindow />
+      <Stickers :spots="spots" />
     </div>
     <div class="bunting-wrap">
       <NightBunting />
@@ -86,6 +93,18 @@ const flying = ref(false)
   width: var(--win-w);
   transform: translateX(-50%);
   filter: drop-shadow(0 10px 14px rgba(8, 10, 28, 0.45));
+}
+/* з 3D-вікном фільтр на обгортці перераховувався б щокадру: тінь — статичним шаром позаду */
+.window-wrap:has(.is3d) {
+  filter: none;
+}
+.window-wrap:has(.is3d)::before {
+  content: '';
+  position: absolute;
+  inset: 4% 2% 0;
+  border-radius: 50% 50% 4px 4px / 34% 34% 4px 4px;
+  box-shadow: 0 12px 22px rgba(8, 10, 28, 0.5);
+  pointer-events: none;
 }
 
 .bunting-wrap {

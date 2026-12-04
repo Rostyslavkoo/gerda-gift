@@ -1,5 +1,5 @@
 // Вікно-діорама: шари паперу з живого SVG розставлені в глибину, камера йде за пальцем/нахилом.
-import { THREE, createRenderer, fitCamera, depthScale, destroyRenderer, disposeTree, canvasTexture, shapesFromPath } from './util'
+import { THREE, frameGate, createRenderer, fitCamera, depthScale, destroyRenderer, disposeTree, canvasTexture, shapesFromPath } from './util'
 import { rasterize, type RasterBox } from '../svgRaster'
 import { subscribeParallax } from '../parallax'
 
@@ -222,7 +222,9 @@ export async function mountWindow3D(o: Window3DOptions): Promise<Window3D> {
   })
 
   const ease = (t: number): number => t * t * (3 - 2 * t)
+  const gate = frameGate()
   renderer.setAnimationLoop((t: number) => {
+    if (!gate(t)) return
     const s = t / 1000
     camera.position.set(px * 34, -py * 22, dist)
     camera.lookAt(0, 0, -40)

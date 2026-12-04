@@ -7,6 +7,7 @@ import { resolvePhoto, preloadPhoto } from '../lib/placeholder'
 import { SHAPES } from '../lib/shapes'
 import { typo } from '../lib/typo'
 import CutStage from '../components/CutStage.vue'
+import Stickers, { type StickerSpot } from '../components/Stickers.vue'
 import FilmStamp from '../components/FilmStamp.vue'
 import PaperButton from '../components/PaperButton.vue'
 import PaperStar from '../components/PaperStar.vue'
@@ -104,15 +105,20 @@ let rx = reduce ? 0 : 22
 let ry = 0
 let tiltRaf = 0
 let held = { x: 0, y: 0 }
+// на телефоні без «дихання»: кожен кадр перерахунку перспективи з тінями-фільтрами дорогий
+const drift = !window.matchMedia('(pointer: coarse)').matches
+let lastTilt = ''
 const tiltTick = (t: number): void => {
   const flat = step.value !== 'cutting'
   // поки палець ріже — аркуш не рухається під ним
-  if (!pressing) held = { x: Math.sin(t / 5200) * 3.2, y: Math.sin(t / 3900) * 1.6 }
+  if (!pressing && drift) held = { x: Math.sin(t / 5200) * 3.2, y: Math.sin(t / 3900) * 1.6 }
   const tx = (flat ? 4 : 20) + held.y
   const ty = held.x * (flat ? 0.6 : 1)
   rx += (tx - rx) * 0.06
   ry += (ty - ry) * 0.06
-  if (tiltEl) tiltEl.style.transform = `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(0.96)`
+  const tr = `perspective(1000px) rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg) scale(0.96)`
+  // пишемо в DOM лише коли щось змінилось (коли нахил устоявся — нуль роботи)
+  if (tiltEl && tr !== lastTilt) tiltEl.style.transform = lastTilt = tr
   tiltRaf = requestAnimationFrame(tiltTick)
 }
 onMounted(() => {
@@ -132,6 +138,18 @@ const scraps = [
   { cls: 's3', clip: handcutClip(1503, 3), color: 'var(--gold)' },
   { cls: 's4', clip: handcutClip(1504, 3), color: 'var(--paper-2)' },
 ]
+// на столі біля аркуша — своя наліпка для кожного спогаду, по черзі зліва й справа
+const STICK = [5, 9, 13, 4, 11, 19, 17, 1, 7, 10, 12, 16, 18]
+const spots = computed<StickerSpot[]>(() => [
+  {
+    n: STICK[index.value % STICK.length]!,
+    // приклеєна до краю аркуша, по черзі справа й зліва; більша частина — на столі
+    at: index.value % 2 ? { left: '-9%', top: '30%' } : { right: '-9%', top: '30%' },
+    w: '25%',
+    rot: index.value % 2 ? -9 : 9,
+    delay: 600,
+  },
+])
 </script>
 
 <template>
@@ -157,6 +175,7 @@ const scraps = [
     <div class="sheet-area">
       <Transition name="sheet">
         <div :key="index" class="sheet-wrap">
+          <Stickers :spots="spots" />
           <div :ref="setTilt" class="sheet-tilt">
           <!-- стос аркушів під верхнім: видно товщину блокнота -->
           <div class="pad" aria-hidden="true">

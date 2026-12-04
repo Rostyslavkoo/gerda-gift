@@ -9,6 +9,7 @@ import { sound } from '../lib/sound'
 import { handcutClip } from '../lib/paper'
 import { typo } from '../lib/typo'
 import PaperButton from '../components/PaperButton.vue'
+import Stickers, { type StickerSpot } from '../components/Stickers.vue'
 import PaperStar from '../components/PaperStar.vue'
 import SvgGrain from '../components/SvgGrain.vue'
 
@@ -140,6 +141,11 @@ async function saveCoupon(): Promise<void> {
     saving.value = false
   }
 }
+// визирають з-за верхнього краю купона (над основною частиною, не над корінцем)
+const spots: StickerSpot[] = [
+  { n: 2, at: { left: '-3%', bottom: '90%' }, w: '30%', rot: -8 },
+  { n: 20, at: { left: '44%', bottom: '90%' }, w: '26%', rot: 7, delay: 550 },
+]
 </script>
 
 <template>
@@ -153,6 +159,7 @@ async function saveCoupon(): Promise<void> {
         @keydown="onKey"
         @focus="showAuto = true"
       >
+        <Stickers :spots="spots" />
         <!-- основна частина -->
         <div ref="mainEl" class="part main">
           <svg viewBox="0 0 312 200" aria-hidden="true">

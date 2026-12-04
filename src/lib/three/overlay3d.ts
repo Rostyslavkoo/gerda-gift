@@ -1,5 +1,5 @@
 // Глобальний 3D-шар над сценами: паперові сніжинки й конфеті. Один WebGL-контекст на обидва.
-import { THREE, createRenderer, fitCamera, destroyRenderer, disposeTree, canvasTexture } from './util'
+import { THREE, frameGate, createRenderer, fitCamera, destroyRenderer, disposeTree, canvasTexture } from './util'
 import { snowflakeVariants } from '../snowflake'
 import { mulberry32, range } from '../rng'
 
@@ -51,7 +51,7 @@ function shapeCanvas(d: string): HTMLCanvasElement {
 }
 
 export function mountOverlay(canvas: HTMLCanvasElement): Overlay3D {
-  const renderer = createRenderer(canvas, { alpha: true, maxDpr: 1.5 })
+  const renderer = createRenderer(canvas, { alpha: true, maxDpr: 1.25 })
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000)
   let W = window.innerWidth
@@ -74,7 +74,7 @@ export function mountOverlay(canvas: HTMLCanvasElement): Overlay3D {
 
   // ── сніг ────────────────────────────────────────────
   const rng = mulberry32(606)
-  const count = window.matchMedia('(min-width: 768px)').matches ? 22 : 14
+  const count = window.matchMedia('(min-width: 768px)').matches ? 22 : 10
   const urls = snowflakeVariants(true, 128)
   const loader = new THREE.TextureLoader()
   const snowMats = urls.map((u) => {
@@ -155,7 +155,9 @@ export function mountOverlay(canvas: HTMLCanvasElement): Overlay3D {
 
   // ── цикл ────────────────────────────────────────────
   let last = performance.now()
+  const gate = frameGate()
   renderer.setAnimationLoop((t: number) => {
+    if (!gate(t)) return
     const dt = Math.min(0.05, (t - last) / 1000)
     last = t
     const s = t / 1000
