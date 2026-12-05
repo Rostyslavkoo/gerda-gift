@@ -30,11 +30,14 @@ const SCENE_MAP: Record<SceneId, { key: string; comp: Component }> = {
 const current = computed(() => SCENE_MAP[store.scene])
 
 // Звук: AudioContext дозволений лише після жесту (iOS) — перший тап/клавіша його вмикає.
-const GESTURES = ['pointerup', 'click', 'keydown'] as const
+// Слухаємо, доки контекст справді не запрацює: iOS іноді не вмикає звук із першого жесту.
+const GESTURES = ['pointerup', 'touchend', 'click', 'keydown'] as const
+let firstGesture = true
 function onFirstGesture(): void {
-  sound.setEnabled(store.soundOn)
+  if (firstGesture) sound.setEnabled(store.soundOn)
+  firstGesture = false
   sound.unlock()
-  GESTURES.forEach((g) => window.removeEventListener(g, onFirstGesture, true))
+  if (sound.running()) GESTURES.forEach((g) => window.removeEventListener(g, onFirstGesture, true))
 }
 const onVisibility = (): void => sound.setHidden(document.hidden)
 onMounted(() => {

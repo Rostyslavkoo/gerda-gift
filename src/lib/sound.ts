@@ -195,14 +195,58 @@ function noiseBurst(dur: number, filter: BiquadFilterNode, peak: number, attack 
 
 const ready = (): boolean => enabled && unlocked && !!ensure()
 
+// iOS: WebAudio за замовчуванням «дзвінковий» і мовчить, коли на телефоні беззвучний режим.
+// Safari 16.4+: audioSession 'playback' — грає як музика. Старіші: тихий <audio> у циклі тримає сесію «медіа».
+type SessionNavigator = Navigator & { audioSession?: { type: string } }
+let silentEl: HTMLAudioElement | null = null
+function silentWav(): string {
+  const n = 800 // 0.1 с тиші, 8 кГц, 8 біт
+  const b = new DataView(new ArrayBuffer(44 + n))
+  const str = (o: number, t: string): void => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)))
+  str(0, 'RIFF')
+  b.setUint32(4, 36 + n, true)
+  str(8, 'WAVEfmt ')
+  b.setUint32(16, 16, true)
+  b.setUint16(20, 1, true)
+  b.setUint16(22, 1, true)
+  b.setUint32(24, 8000, true)
+  b.setUint32(28, 8000, true)
+  b.setUint16(32, 1, true)
+  b.setUint16(34, 8, true)
+  str(36, 'data')
+  b.setUint32(40, n, true)
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128)
+  return URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' }))
+}
+function mediaSession(): void {
+  const nav = navigator as SessionNavigator
+  if (nav.audioSession) {
+    try {
+      nav.audioSession.type = 'playback'
+    } catch {
+      /* не підтримується — ок */
+    }
+    return
+  }
+  if (!/iP(hone|ad|od)|Macintosh.*Mobile/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) return
+  silentEl ??= Object.assign(new Audio(silentWav()), { loop: true })
+  silentEl.setAttribute('playsinline', '')
+  void silentEl.play().catch(() => undefined)
+}
+
 export const sound = {
   /** Викликати в обробнику жесту (click/pointerup/keydown). */
   unlock(): void {
     unlocked = true
     if (enabled) {
+      mediaSession()
       ensure()
       startMusic()
     }
+  },
+  /** Чи справді вже грає (iOS може не відновити контекст із першого жесту). */
+  running(): boolean {
+    return !enabled || (content.music.src ? !!musicEl && !musicEl.paused : ctx?.state === 'running')
   },
   setEnabled(on: boolean): void {
     enabled = on
@@ -214,9 +258,11 @@ export const sound = {
   setHidden(hidden: boolean): void {
     if (hidden) {
       void ctx?.suspend()
+      silentEl?.pause()
       musicEl?.pause()
     } else if (enabled && unlocked) {
       void ctx?.resume()
+      void silentEl?.play().catch(() => undefined)
       if (musicEl && musicRunning) void musicEl.play().catch(() => undefined)
     }
   },
